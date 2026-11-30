@@ -9,6 +9,8 @@ export interface FiltroMedicos {
 export interface MedicoRepository {
   buscarPorId(id: number): Promise<Medico | null>;
   listar(filtro?: FiltroMedicos): Promise<Medico[]>;
+  /** HU-10: el profesional vinculado a un username de Keycloak. */
+  buscarPorUsuario(usuario: string): Promise<Medico | null>;
   /** Guarda el médico y su horario en una sola transacción. */
   guardar(medico: Medico): Promise<Medico>;
 }

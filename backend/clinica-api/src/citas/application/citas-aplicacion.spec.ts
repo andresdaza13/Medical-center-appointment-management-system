@@ -21,6 +21,7 @@ import {
   unMedico,
   unPaciente,
   usuarioAgendador,
+  usuarioMedico,
   usuarioPaciente,
 } from '../../testing/dobles';
 import { EstadoCita } from '../domain/cita';
@@ -51,6 +52,7 @@ function escenario() {
     reloj,
     citas,
     consultas,
+    medicos,
     agendar: new AgendarCitaService(citas, medicos, pacientes, configuracion, reloj),
     disponibilidad: new DisponibilidadService(citas, medicos, configuracion, reloj),
     consultar: new ConsultarCitasService(consultas, medicos, pacientes, reloj),
@@ -216,5 +218,19 @@ describe('ConsultarCitasService', () => {
       unaCitaDetalle({ id: 2, paciente: { id: 11, documento: '1061000002', nombreCompleto: 'Otro', celular: '3000000000' } }),
     );
     expect((await consultar.misCitas(usuarioPaciente())).map((c) => c.id)).toEqual([1]);
+  });
+
+  it('HU-10: agendaPropia muestra la agenda del médico vinculado a la cuenta', async () => {
+    const { consultar, consultas, medicos } = escenario();
+    await medicos.vincularUsuario(1, 'medico1');
+    consultas.resultado.push(unaCitaDetalle({ id: 1 }));
+    const agenda = await consultar.agendaPropia(usuarioMedico('medico1'), '2026-11-04');
+    expect(agenda.medico.id).toBe(1);
+    expect(agenda.total).toBe(1);
+  });
+
+  it('HU-10: un médico sin cuenta vinculada no ve ninguna agenda', async () => {
+    const { consultar } = escenario();
+    await expect(consultar.agendaPropia(usuarioMedico('otro'), '2026-11-04')).rejects.toThrow(RecursoNoEncontradoError);
   });
 });

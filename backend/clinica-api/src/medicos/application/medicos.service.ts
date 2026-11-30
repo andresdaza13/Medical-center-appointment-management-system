@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { RecursoNoEncontradoError } from '../../shared/domain/errors';
+import { UsuarioAutenticado } from '../../auth/domain/usuario-autenticado';
+import { ConflictoError, RecursoNoEncontradoError } from '../../shared/domain/errors';
 import { HoraDelDia } from '../../shared/domain/hora-del-dia';
 import { HorarioAtencion } from '../domain/horario-atencion';
 import { DatosMedico, Medico } from '../domain/medico';
@@ -60,5 +61,26 @@ export class MedicosService {
       }),
     );
     return this.repo.guardar(medico);
+  }
+
+  /**
+   * HU-10: el administrador asocia el profesional con su cuenta de Keycloak.
+   * Una cuenta solo puede pertenecer a un profesional.
+   */
+  async vincularUsuario(id: number, usuario: string): Promise<Medico> {
+    const medico = await this.obtener(id);
+    medico.vincularUsuario(usuario);
+    const otro = await this.repo.buscarPorUsuario(medico.usuario!);
+    if (otro && otro.id !== medico.id) {
+      throw new ConflictoError(`La cuenta "${medico.usuario}" ya está vinculada a ${otro.nombres}`);
+    }
+    return this.repo.guardar(medico);
+  }
+
+  /** HU-10: el profesional que corresponde al usuario que inició sesión. */
+  async obtenerPropio(usuario: UsuarioAutenticado): Promise<Medico> {
+    const medico = await this.repo.buscarPorUsuario(usuario.username.toLowerCase());
+    if (!medico) throw new RecursoNoEncontradoError('Profesional vinculado a la cuenta', usuario.username);
+    return medico;
   }
 }

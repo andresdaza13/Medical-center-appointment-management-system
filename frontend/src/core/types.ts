@@ -27,6 +27,8 @@ export interface Medico {
   tipo: TipoProfesional;
   especialidad: Especialidad;
   activo: boolean;
+  /** HU-10: usuario de Keycloak vinculado al profesional (null si no tiene). */
+  usuario: string | null;
   horario: Horario | null;
 }
 

@@ -57,6 +57,8 @@ model Medico {
   tipo         TipoProfesional
   especialidad Especialidad
   activo       Boolean          @default(true)
+  // HU-10: username de Keycloak del profesional. Lo asigna el administrador.
+  usuario      String?          @unique
   horario      HorarioAtencion?
   citas        Cita[]
   createdAt    DateTime         @default(now())

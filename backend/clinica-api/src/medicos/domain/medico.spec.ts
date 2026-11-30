@@ -43,6 +43,17 @@ describe('HorarioAtencion', () => {
 });
 
 describe('Medico', () => {
+  it('HU-10: vincula la cuenta de Keycloak normalizando el usuario', () => {
+    const medico = unMedico(1);
+    medico.vincularUsuario('  Medico1 ');
+    expect(medico.usuario).toBe('medico1');
+  });
+
+  it('HU-10: rechaza un usuario con formato inválido', () => {
+    expect(() => unMedico(1).vincularUsuario('clara cordoba')).toThrow(DatoInvalidoError);
+    expect(() => unMedico(1).vincularUsuario('ab')).toThrow(DatoInvalidoError);
+  });
+
   it('se crea activo y sin horario', () => {
     const m = Medico.crear({ nombres: ' Ibis  González ', tipo: TipoProfesional.MEDICO, especialidad: Especialidad.QUIROPRAXIA });
     expect(m.activo).toBe(true);

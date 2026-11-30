@@ -47,6 +47,15 @@ export class ConsultarCitasService {
     };
   }
 
+  /**
+   * HU-10: la agenda del médico que inició sesión. El médico no envía su id:
+   * se obtiene de su cuenta, así no puede pedir la agenda de otro (IDOR).
+   */
+  async agendaPropia(usuario: UsuarioAutenticado, fecha: string): Promise<AgendaDelDia> {
+    const medico = await this.medicos.obtenerPropio(usuario);
+    return this.agendaDelDia(medico.id!, fecha);
+  }
+
   /** RF5: historial de citas de un paciente a partir de su cédula. */
   async historialPorDocumento(documento: string): Promise<HistorialPaciente> {
     const paciente = await this.pacientes.obtenerPorDocumento(documento);

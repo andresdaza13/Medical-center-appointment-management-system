@@ -54,6 +54,12 @@ export class MedicoFechaQuery {
   fecha!: string;
 }
 
+/** HU-10: ?fecha=2026-12-01 */
+export class FechaQuery {
+  @IsISO8601({ strict: true })
+  fecha!: string;
+}
+
 export class HistorialQuery {
   @Matches(/^\d{5,12}$/, { message: 'documento debe tener entre 5 y 12 dígitos' })
   documento!: string;

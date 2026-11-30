@@ -14,6 +14,7 @@ import {
   sugerenciaDto,
   SugerenciasQuery,
   CancelarCitaDto,
+  FechaQuery,
 } from './dto/cita.dto';
 
 @Controller('citas')
@@ -29,6 +30,13 @@ export class CitasController {
   @Roles(...ROLES_PERSONAL)
   agendaDelDia(@Query() q: MedicoFechaQuery) {
     return this.consultar.agendaDelDia(q.medicoId, q.fecha);
+  }
+
+  /** HU-10: GET /citas/mi-agenda?fecha=2026-12-01 (solo el médico, su propia agenda) */
+  @Get('mi-agenda')
+  @Roles(Rol.MEDICO)
+  miAgenda(@UsuarioActual() usuario: UsuarioAutenticado, @Query() q: FechaQuery) {
+    return this.consultar.agendaPropia(usuario, q.fecha);
   }
 
   /** RF5: GET /citas/historial?documento=1061234567 */

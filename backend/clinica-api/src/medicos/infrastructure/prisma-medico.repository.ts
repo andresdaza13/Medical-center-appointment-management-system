@@ -18,6 +18,11 @@ export class PrismaMedicoRepository implements MedicoRepository {
     return fila ? PrismaMedicoRepository.aDominio(fila) : null;
   }
 
+  async buscarPorUsuario(usuario: string): Promise<Medico | null> {
+    const fila = await this.prisma.medico.findUnique({ where: { usuario }, include: { horario: true } });
+    return fila ? PrismaMedicoRepository.aDominio(fila) : null;
+  }
+
   async listar(filtro: FiltroMedicos = {}): Promise<Medico[]> {
     const filas = await this.prisma.medico.findMany({
       where: {
@@ -36,6 +41,7 @@ export class PrismaMedicoRepository implements MedicoRepository {
       tipo: medico.tipo,
       especialidad: medico.especialidad,
       activo: medico.activo,
+      usuario: medico.usuario ?? null,
     };
     const h = medico.horario;
     const horario = h
@@ -85,6 +91,7 @@ export class PrismaMedicoRepository implements MedicoRepository {
       },
       fila.activo,
       horario,
+      fila.usuario ?? undefined,
     );
   }
 }

@@ -9,6 +9,7 @@ import {
   FiltroMedicosQuery,
   GuardarMedicoDto,
   MedicoResponseDto,
+  VincularUsuarioDto,
 } from './dto/medico.dto';
 
 @Controller('medicos')
@@ -23,6 +24,16 @@ export class MedicosController {
       soloActivos: !usuario.esPersonal(),
     });
     return medicos.map(MedicoResponseDto.desde);
+  }
+
+  /**
+   * HU-10: el profesional del médico que inició sesión.
+   * Va ANTES de ':id': si no, Nest intentaría convertir "yo" en número.
+   */
+  @Get('yo')
+  @Roles(Rol.MEDICO)
+  async obtenerPropio(@UsuarioActual() usuario: UsuarioAutenticado) {
+    return MedicoResponseDto.desde(await this.service.obtenerPropio(usuario));
   }
 
   @Get(':id')
@@ -53,5 +64,12 @@ export class MedicosController {
   @Roles(Rol.ADMINISTRADOR)
   async configurarHorario(@Param('id', ParseIntPipe) id: number, @Body() dto: ConfigurarHorarioDto) {
     return MedicoResponseDto.desde(await this.service.configurarHorario(id, dto));
+  }
+
+  /** HU-10: el administrador vincula el profesional con su cuenta de Keycloak. */
+  @Put(':id/usuario')
+  @Roles(Rol.ADMINISTRADOR)
+  async vincularUsuario(@Param('id', ParseIntPipe) id: number, @Body() dto: VincularUsuarioDto) {
+    return MedicoResponseDto.desde(await this.service.vincularUsuario(id, dto.usuario));
   }
 }

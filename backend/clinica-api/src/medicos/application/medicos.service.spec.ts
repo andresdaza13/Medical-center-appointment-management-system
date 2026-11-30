@@ -1,4 +1,5 @@
-import { DatoInvalidoError, RecursoNoEncontradoError } from '../../shared/domain/errors';
+import { ConflictoError, DatoInvalidoError, RecursoNoEncontradoError } from '../../shared/domain/errors';
+import { usuarioMedico } from '../../testing/base';
 import { MedicoRepositoryEnMemoria, unMedico } from '../../testing/medicos.dobles';
 import { Especialidad, TipoProfesional } from '../domain/medico';
 import { MedicosService } from './medicos.service';
@@ -52,5 +53,30 @@ describe('MedicosService', () => {
       service.configurarHorario(1, { diasAtencion: [1], horaInicio: '10:00', horaFin: '08:00', intervaloMinutos: 15 }),
     ).rejects.toThrow(DatoInvalidoError);
     expect(medico.horario).toBe(anterior);
+  });
+
+  describe('HU-10: cuenta de Keycloak del profesional', () => {
+    it('el administrador vincula la cuenta y el médico se encuentra con su usuario', async () => {
+      repo.datos.push(unMedico(1));
+      await service.vincularUsuario(1, 'medico1');
+      expect((await service.obtenerPropio(usuarioMedico('medico1'))).id).toBe(1);
+    });
+
+    it('una cuenta no puede quedar vinculada a dos profesionales', async () => {
+      repo.datos.push(unMedico(1), unMedico(2));
+      await service.vincularUsuario(1, 'medico1');
+      await expect(service.vincularUsuario(2, 'medico1')).rejects.toThrow(ConflictoError);
+    });
+
+    it('volver a vincular la misma cuenta al mismo profesional no es un conflicto', async () => {
+      repo.datos.push(unMedico(1));
+      await service.vincularUsuario(1, 'medico1');
+      await expect(service.vincularUsuario(1, 'medico1')).resolves.toBeDefined();
+    });
+
+    it('si la cuenta no está vinculada, informa que no existe el profesional', async () => {
+      repo.datos.push(unMedico(1));
+      await expect(service.obtenerPropio(usuarioMedico('sin-vincular'))).rejects.toThrow(RecursoNoEncontradoError);
+    });
   });
 });

@@ -141,6 +141,8 @@ function EditorHorario({ medico, onGuardado }: { medico: Medico; onGuardado: (m:
         </button>
       </div>
 
+      <CuentaDelProfesional medico={medico} onGuardado={onGuardado} />
+
       <fieldset>
         <legend>Días de atención</legend>
         <div className="dias">
@@ -226,5 +228,41 @@ function NuevoProfesional({ onCreado }: { onCreado: (m: Medico) => void }) {
       </form>
       <Alerta tipo="error">{error}</Alerta>
     </details>
+  );
+}
+
+/**
+ * HU-10: el administrador vincula el profesional con su cuenta de Keycloak.
+ * Es un bloque aparte (no un <form>) porque vive dentro del formulario del horario.
+ */
+function CuentaDelProfesional({ medico, onGuardado }: { medico: Medico; onGuardado: (m: Medico) => void }) {
+  const [usuario, setUsuario] = useState(medico.usuario ?? '');
+  const [msg, setMsg] = useState<{ tipo: 'error' | 'exito'; texto: string } | null>(null);
+
+  const vincular = async () => {
+    try {
+      onGuardado(await medicosApi.vincularUsuario(medico.id, usuario));
+      setMsg({ tipo: 'exito', texto: 'Cuenta vinculada.' });
+    } catch (err) {
+      setMsg({ tipo: 'error', texto: mensajeDe(err) });
+    }
+  };
+
+  return (
+    <div className="filtros">
+      <div className="campo">
+        <label htmlFor={`usuario-${medico.id}`}>Usuario en Keycloak</label>
+        <input
+          id={`usuario-${medico.id}`}
+          value={usuario}
+          placeholder="Ej.: medico1"
+          onChange={(e) => setUsuario(e.target.value)}
+        />
+      </div>
+      <button type="button" className="boton secundario" onClick={vincular} disabled={usuario.trim().length < 3}>
+        {medico.usuario ? 'Actualizar cuenta' : 'Vincular cuenta'}
+      </button>
+      {msg && <Alerta tipo={msg.tipo}>{msg.texto}</Alerta>}
+    </div>
   );
 }

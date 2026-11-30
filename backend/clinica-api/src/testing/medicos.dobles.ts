@@ -31,6 +31,7 @@ export class MedicoRepositoryEnMemoria implements MedicoRepository {
   private siguienteId = 1;
 
   async buscarPorId(id: number) { return this.datos.find((m) => m.id === id) ?? null; }
+  async buscarPorUsuario(usuario: string) { return this.datos.find((m) => m.usuario === usuario) ?? null; }
   async listar(filtro: FiltroMedicos = {}) {
     return this.datos.filter(
       (m) => (!filtro.soloActivos || m.activo) && (!filtro.especialidad || m.especialidad === filtro.especialidad),

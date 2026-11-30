@@ -14,7 +14,7 @@ async function main() {
   });
 
   const profesionales = [
-    { nombres: 'Clara Inés Córdoba', tipo: TipoProfesional.MEDICO, especialidad: Especialidad.TERAPIA_NEURAL,
+    { nombres: 'Clara Inés Córdoba', usuario: 'medico1', tipo: TipoProfesional.MEDICO, especialidad: Especialidad.TERAPIA_NEURAL,
       horario: { diasAtencion: [1, 2, 3, 4, 5], horaInicio: '07:00', horaFin: '11:00', intervaloMinutos: 5 } },
     { nombres: 'José Ignacio García', tipo: TipoProfesional.MEDICO, especialidad: Especialidad.QUIROPRAXIA,
       horario: { diasAtencion: [1, 3, 5], horaInicio: '07:00', horaFin: '12:00', intervaloMinutos: 20 } },
@@ -24,10 +24,17 @@ async function main() {
 
   for (const p of profesionales) {
     const existente = await prisma.medico.findFirst({ where: { nombres: p.nombres } });
-    if (existente) continue;
+    if (existente) {
+      // HU-10: si la profesional ya existía, solo se vincula su cuenta.
+      if (p.usuario && !existente.usuario) {
+        await prisma.medico.update({ where: { id: existente.id }, data: { usuario: p.usuario } });
+      }
+      continue;
+    }
     await prisma.medico.create({
       data: {
         nombres: p.nombres,
+        usuario: p.usuario ?? null,
         tipo: p.tipo,
         especialidad: p.especialidad,
         horario: { create: p.horario },

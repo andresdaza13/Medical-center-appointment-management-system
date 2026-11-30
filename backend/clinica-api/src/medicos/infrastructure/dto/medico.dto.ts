@@ -32,6 +32,16 @@ export class GuardarMedicoDto {
   especialidad!: Especialidad;
 }
 
+/** HU-10: PUT /medicos/:id/usuario  { "usuario": "medico1" } */
+export class VincularUsuarioDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsString()
+  @Matches(Medico.FORMATO_USUARIO, {
+    message: 'usuario debe tener entre 3 y 50 caracteres: letras, números, punto, guion o guion bajo',
+  })
+  usuario!: string;
+}
+
 export class CambiarEstadoMedicoDto {
   @IsBoolean()
   activo!: boolean;
@@ -71,6 +81,8 @@ export class MedicoResponseDto {
   tipo!: TipoProfesional;
   especialidad!: Especialidad;
   activo!: boolean;
+  /** HU-10: username de Keycloak vinculado, o null si aún no tiene cuenta. */
+  usuario!: string | null;
   horario!: {
     diasAtencion: number[];
     horaInicio: string;
@@ -86,6 +98,7 @@ export class MedicoResponseDto {
       tipo: m.tipo,
       especialidad: m.especialidad,
       activo: m.activo,
+      usuario: m.usuario ?? null,
       horario: h
         ? {
             diasAtencion: h.diasAtencion,

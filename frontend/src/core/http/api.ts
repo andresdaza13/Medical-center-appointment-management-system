@@ -31,6 +31,9 @@ export const medicosApi = {
     http.post<Medico>('/medicos', datos),
   cambiarEstado: (id: number, activo: boolean) => http.patch<Medico>(`/medicos/${id}/estado`, { activo }),
   configurarHorario: (id: number, horario: Horario) => http.put<Medico>(`/medicos/${id}/horario`, horario),
+  /** HU-10 */
+  yo: () => http.get<Medico>('/medicos/yo'),
+  vincularUsuario: (id: number, usuario: string) => http.put<Medico>(`/medicos/${id}/usuario`, { usuario }),
 };
 
 export const configuracionApi = {
@@ -47,6 +50,8 @@ export const pacientesApi = {
 
 export const citasApi = {
   agendaDelDia: (medicoId: number, fecha: string) => http.get<AgendaDelDia>('/citas', { medicoId, fecha }),
+  /** HU-10: la agenda del médico que inició sesión. */
+  miAgenda: (fecha: string) => http.get<AgendaDelDia>('/citas/mi-agenda', { fecha }),
   historial: (documento: string) => http.get<HistorialPaciente>('/citas/historial', { documento }),
   misCitas: () => http.get<CitaDetalle[]>('/citas/mias'),
   disponibilidad: (medicoId: number, fecha: string) => http.get<Franja[]>('/citas/disponibilidad', { medicoId, fecha }),

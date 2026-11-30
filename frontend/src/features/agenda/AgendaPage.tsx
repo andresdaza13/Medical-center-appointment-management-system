@@ -16,16 +16,21 @@ import { ModalCancelarCita } from '../../shared/ModalCancelarCita';
  */
 export function AgendaPage() {
   const { tieneRol } = useAuth();
-  const medicos = useCarga(() => medicosApi.listar(), []);
-  const [medicoId, setMedicoId] = useState<number>();
+  // HU-10: un médico (sin otro rol de personal) ve directamente SU agenda.
+  const esSoloMedico = tieneRol('medico') && !tieneRol('agendador', 'administrador');
+  const medicos = useCarga(() => (esSoloMedico ? Promise.resolve([]) : medicosApi.listar()), [esSoloMedico]);
+  const propio = useCarga(() => (esSoloMedico ? medicosApi.yo() : Promise.resolve(undefined)), [esSoloMedico]);
+  const [medicoElegido, setMedicoElegido] = useState<number>();
   const [fecha, setFecha] = useState(hoyIso());
   const [mensaje, setMensaje] = useState<{ tipo: 'error' | 'exito'; texto: string } | null>(null);
   const [aCancelar, setACancelar] = useState<CitaDetalle | null>(null);
 
-  const agenda = useCarga(
-    () => (medicoId ? citasApi.agendaDelDia(medicoId, fecha) : Promise.resolve(undefined)),
-    [medicoId, fecha],
-  );
+  const medicoId = esSoloMedico ? propio.datos?.id : medicoElegido;
+
+  const agenda = useCarga(() => {
+    if (esSoloMedico) return propio.datos ? citasApi.miAgenda(fecha) : Promise.resolve(undefined);
+    return medicoElegido ? citasApi.agendaDelDia(medicoElegido, fecha) : Promise.resolve(undefined);
+  }, [esSoloMedico, propio.datos, medicoElegido, fecha]);
 
   const exportar = async (formato: 'csv' | 'txt') => {
     if (!medicoId) return;
@@ -55,7 +60,7 @@ export function AgendaPage() {
   return (
     <section>
       <header className="encabezado-pagina">
-        <h1>Agenda del día</h1>
+        <h1>{esSoloMedico ? 'Mi agenda' : 'Agenda del día'}</h1>
         {tieneRol('agendador', 'administrador', 'medico') && (
           <Link className="boton" to="/agendar">
             <Icono nombre="mas" /> Nueva cita
@@ -64,10 +69,10 @@ export function AgendaPage() {
       </header>
 
       <div className="filtros tarjeta">
-        {medicos.cargando ? (
+        {esSoloMedico ? null : medicos.cargando ? (
           <Cargando />
         ) : (
-          <SelectorMedico medicos={medicos.datos ?? []} valor={medicoId} onChange={setMedicoId} />
+          <SelectorMedico medicos={medicos.datos ?? []} valor={medicoElegido} onChange={setMedicoElegido} />
         )}
         <div className="campo">
           <label htmlFor="fecha-agenda">Fecha</label>
@@ -75,10 +80,16 @@ export function AgendaPage() {
         </div>
       </div>
 
-      <Alerta tipo="error">{medicos.error ?? agenda.error}</Alerta>
+      {esSoloMedico && propio.error ? (
+        <Alerta tipo="error">
+          Su cuenta aún no está vinculada a un profesional. Pida al administrador que la vincule en Configuración.
+        </Alerta>
+      ) : (
+        <Alerta tipo="error">{medicos.error ?? agenda.error}</Alerta>
+      )}
       {mensaje && <Alerta tipo={mensaje.tipo}>{mensaje.texto}</Alerta>}
 
-      {!medicoId && <p className="vacio">Seleccione un médico o terapista para ver su agenda.</p>}
+      {!esSoloMedico && !medicoId && <p className="vacio">Seleccione un médico o terapista para ver su agenda.</p>}
       {medicoId && agenda.cargando && <Cargando />}
       {agenda.datos && (
         <div className="tarjeta">

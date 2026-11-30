@@ -29,4 +29,5 @@ export const h = (s: string) => HoraDelDia.desde(s);
 
 export const usuarioPaciente = (id = 'kc-paciente') => new UsuarioAutenticado(id, 'paciente1', [Rol.PACIENTE]);
 export const usuarioAgendador = () => new UsuarioAutenticado('kc-agendador', 'agendador1', [Rol.AGENDADOR]);
+export const usuarioMedico = (username = 'medico1') => new UsuarioAutenticado('kc-medico', username, [Rol.MEDICO]);
 

@@ -32,14 +32,36 @@ export class Medico {
     private datos: DatosMedico,
     private _activo: boolean,
     private _horario: HorarioAtencion | undefined,
+    private _usuario?: string,
   ) {}
+
+  /** Formato de un username de Keycloak: minúsculas, dígitos, punto, guion y guion bajo. */
+  static readonly FORMATO_USUARIO = /^[a-z0-9._-]{3,50}$/;
 
   static crear(datos: DatosMedico): Medico {
     return new Medico(undefined, Medico.validar(datos), true, undefined);
   }
 
-  static reconstituir(id: number, datos: DatosMedico, activo: boolean, horario?: HorarioAtencion): Medico {
-    return new Medico(id, datos, activo, horario);
+  static reconstituir(
+    id: number,
+    datos: DatosMedico,
+    activo: boolean,
+    horario?: HorarioAtencion,
+    usuario?: string,
+  ): Medico {
+    return new Medico(id, datos, activo, horario, usuario);
+  }
+
+  /**
+   * HU-10: asocia el profesional con su cuenta de Keycloak.
+   * Así el sistema sabe qué médico es el usuario que inicia sesión.
+   */
+  vincularUsuario(usuario: string): void {
+    const normalizado = usuario.trim().toLowerCase();
+    if (!Medico.FORMATO_USUARIO.test(normalizado)) {
+      throw new DatoInvalidoError('El usuario debe tener entre 3 y 50 caracteres: letras, números, punto, guion o guion bajo');
+    }
+    this._usuario = normalizado;
   }
 
   actualizarDatos(datos: DatosMedico): void {
@@ -85,6 +107,7 @@ export class Medico {
   get especialidad(): Especialidad { return this.datos.especialidad; }
   get activo(): boolean { return this._activo; }
   get horario(): HorarioAtencion | undefined { return this._horario; }
+  get usuario(): string | undefined { return this._usuario; }
 
   private static validar(datos: DatosMedico): DatosMedico {
     const nombres = datos.nombres.trim().replace(/\s+/g, ' ');

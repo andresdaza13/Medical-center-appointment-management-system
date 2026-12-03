@@ -7,6 +7,7 @@ import {
   HistorialPaciente,
   Horario,
   Medico,
+  MotivoCancelacion, // <-- NUEVO
   NuevoPaciente,
   Paciente,
   ReporteCitasPorMes,
@@ -16,13 +17,6 @@ import {
 } from '../types';
 import { ApiClient } from './api-client';
 
-/*
- * PATRÓN FACADE (GoF, estructural).
- *
- * Los componentes no saben de rutas, verbos HTTP ni query strings: llaman
- * funciones con nombres del negocio (`citasApi.agendaDelDia(...)`). Si una ruta
- * del backend cambia, solo se toca este archivo.
- */
 const http = ApiClient.instancia;
 
 export const medicosApi = {
@@ -31,14 +25,14 @@ export const medicosApi = {
     http.post<Medico>('/medicos', datos),
   cambiarEstado: (id: number, activo: boolean) => http.patch<Medico>(`/medicos/${id}/estado`, { activo }),
   configurarHorario: (id: number, horario: Horario) => http.put<Medico>(`/medicos/${id}/horario`, horario),
-  /** HU-10 */
   yo: () => http.get<Medico>('/medicos/yo'),
   vincularUsuario: (id: number, usuario: string) => http.put<Medico>(`/medicos/${id}/usuario`, { usuario }),
 };
 
 export const configuracionApi = {
-  obtener: () => http.get<{ ventanaSemanas: number }>('/configuracion'),
-  actualizar: (ventanaSemanas: number) => http.put<{ ventanaSemanas: number }>('/configuracion', { ventanaSemanas }),
+  obtener: () => http.get<{ ventanaSemanas: number; horasAnticipacionCancelacion: number }>('/configuracion'), // <-- CR-01
+  actualizar: (datos: { ventanaSemanas: number; horasAnticipacionCancelacion: number }) =>
+    http.put<{ ventanaSemanas: number; horasAnticipacionCancelacion: number }>('/configuracion', datos), // <-- CR-01
 };
 
 export const pacientesApi = {
@@ -50,7 +44,6 @@ export const pacientesApi = {
 
 export const citasApi = {
   agendaDelDia: (medicoId: number, fecha: string) => http.get<AgendaDelDia>('/citas', { medicoId, fecha }),
-  /** HU-10: la agenda del médico que inició sesión. */
   miAgenda: (fecha: string) => http.get<AgendaDelDia>('/citas/mi-agenda', { fecha }),
   historial: (documento: string) => http.get<HistorialPaciente>('/citas/historial', { documento }),
   misCitas: () => http.get<CitaDetalle[]>('/citas/mias'),
@@ -59,8 +52,14 @@ export const citasApi = {
     http.get<SugerenciaCita[]>('/citas/sugerencias', { ...filtro, limite }),
   agendar: (datos: { medicoId: number; fecha: string; hora: string; pacienteId?: number; observacion?: string }) =>
     http.post<CitaCreada>('/citas', datos),
-  cancelar: (id: number, justificacion: string) =>
-    http.patch<CitaCreada>(`/citas/${id}/cancelar`, { justificacion }),
+  
+  // CR-01: Ahora recibe motivo y detalle opcional
+  cancelar: (id: number, motivo: MotivoCancelacion, detalle?: string) =>
+    http.patch<CitaCreada>(`/citas/${id}/cancelar`, { motivo, detalle }),
+    
+  // CR-03: Nuevo endpoint
+  marcarNoAsistio: (id: number) =>
+    http.patch<CitaCreada>(`/citas/${id}/no-asistio`),
 };
 
 export const exportacionApi = {
@@ -68,11 +67,6 @@ export const exportacionApi = {
     http.descargar('/exportaciones/agenda', { medicoId, fecha, formato }, `citas_${fecha}.${formato}`),
 };
 
-/**
- * RF7: reporte de citas por mes y médico.
- * El backend devuelve siempre 12 meses por médico, ordenados alfabéticamente,
- * y excluye las citas canceladas. Si no se envía `anio`, usa el año en curso.
- */
 export const reportesApi = {
   citasPorMes: (anio?: number) => http.get<ReporteCitasPorMes>('/reportes/citas-por-mes', { anio }),
 };

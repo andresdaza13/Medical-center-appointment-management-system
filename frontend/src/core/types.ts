@@ -4,7 +4,8 @@ export type Rol = 'administrador' | 'agendador' | 'medico' | 'paciente';
 export type Especialidad = 'TERAPIA_NEURAL' | 'QUIROPRAXIA' | 'FISIOTERAPIA';
 export type TipoProfesional = 'MEDICO' | 'TERAPISTA';
 export type Genero = 'HOMBRE' | 'MUJER' | 'OTRO';
-export type EstadoCita = 'AGENDADA' | 'ATENDIDA' | 'CANCELADA';
+export type EstadoCita = 'AGENDADA' | 'ATENDIDA' | 'CANCELADA' | 'NO_ASISTIO'; // <-- CR-03
+export type MotivoCancelacion = 'VIAJE' | 'SALUD' | 'TRABAJO' | 'OTRO'; // <-- CR-01
 
 export const ESPECIALIDADES: Record<Especialidad, string> = {
   TERAPIA_NEURAL: 'Terapia neural',
@@ -107,11 +108,14 @@ export interface CitaCreada {
 
 // --- RF7: reporte de citas por mes y médico -------------------------------
 
-/** Una serie del gráfico: un médico con sus 12 meses (0 = enero … 11 = diciembre). */
+/** Una serie del gráfico: un médico con sus 12 meses desglosados por estado. */
 export interface SerieMedico {
   medicoId: number;
   medico: string;
-  citasPorMes: number[];
+  agendadas: number[];
+  atendidas: number[];
+  canceladas: number[];
+  noAsistio: number[];
   total: number;
 }
 

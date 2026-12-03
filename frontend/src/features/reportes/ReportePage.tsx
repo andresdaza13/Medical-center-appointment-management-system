@@ -5,14 +5,16 @@ import { Alerta, Cargando } from '../../shared/components';
 import { useCarga } from '../../shared/hooks';
 
 const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
-const PALETA = ['#2563eb', '#16a34a', '#dc2626', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#65a30d'];
 const ANIO_MINIMO = 2020;
 
-function colorPara(indice: number) {
-  return PALETA[indice % PALETA.length];
-}
+// Colores fijos para los estados
+const COLORES_ESTADO = {
+  agendadas: '#2563eb', // Azul
+  atendidas: '#16a34a', // Verde
+  canceladas: '#dc2626', // Rojo
+  noAsistio: '#d97706', // Naranja
+};
 
-/** Años que acepta el backend: 2020 … año actual + 1, del más reciente al más viejo. */
 function aniosDisponibles(): number[] {
   const actual = new Date().getFullYear();
   const opciones: number[] = [];
@@ -20,11 +22,6 @@ function aniosDisponibles(): number[] {
   return opciones;
 }
 
-/**
- * RF7: reporte gráfico de cantidad de citas por mes y médico, con selección de
- * año. El backend ya devuelve los 12 meses por médico (con 0 donde no hay
- * citas), ordena alfabéticamente y excluye las canceladas; aquí solo se pinta.
- */
 export function ReportePage() {
   const [anio, setAnio] = useState(new Date().getFullYear());
   const reporte = useCarga(() => reportesApi.citasPorMes(anio), [anio]);
@@ -35,7 +32,7 @@ export function ReportePage() {
         <h1>Reporte de citas</h1>
       </header>
       <p className="texto-suave">
-        Cantidad de citas por mes y médico. Se excluyen las citas canceladas.
+        Cantidad de citas por mes y médico, diferenciando por estado (agendadas, atendidas, canceladas y no asistidas).
       </p>
 
       <div className="filtros tarjeta">
@@ -71,7 +68,7 @@ export function ReportePage() {
               }}
             >
               <h2 style={{ margin: 0, fontSize: 18 }}>
-                Citas por mes y médico en {reporte.datos.anio}
+                Citas por mes en {reporte.datos.anio}
               </h2>
               <div className="contador">
                 <strong>{reporte.datos.totalGeneral}</strong> citas en total
@@ -79,7 +76,7 @@ export function ReportePage() {
             </div>
 
             <GraficoBarras series={reporte.datos.series} anio={reporte.datos.anio} />
-            <Leyenda series={reporte.datos.series} />
+            <Leyenda />
           </div>
 
           <TablaResumen reporte={reporte.datos} />
@@ -90,16 +87,33 @@ export function ReportePage() {
 }
 
 /**
- * Gráfico de barras agrupadas (una barra por médico en cada mes) hecho con CSS.
- * La altura de cada barra es proporcional al máximo del año. Sin librerías.
+ * Gráfico de barras apiladas por estado, sumando todos los médicos.
+ * La altura de cada barra es proporcional al máximo del año.
  */
 function GraficoBarras({ series, anio }: { series: SerieMedico[]; anio: number }) {
-  const maximo = Math.max(1, ...series.flatMap((s) => s.citasPorMes));
+  // Calcular totales por mes para cada estado
+  const totalesPorMes = MESES.map((_, i) => {
+    return series.reduce(
+      (acc, s) => {
+        acc.agendadas += s.agendadas[i] ?? 0;
+        acc.atendidas += s.atendidas[i] ?? 0;
+        acc.canceladas += s.canceladas[i] ?? 0;
+        acc.noAsistio += s.noAsistio[i] ?? 0;
+        return acc;
+      },
+      { agendadas: 0, atendidas: 0, canceladas: 0, noAsistio: 0 }
+    );
+  });
+
+  const maximo = Math.max(
+    1,
+    ...totalesPorMes.map((t) => t.agendadas + t.atendidas + t.canceladas + t.noAsistio)
+  );
 
   return (
     <div
       role="img"
-      aria-label={`Gráfico de barras de citas por mes y médico en ${anio}`}
+      aria-label={`Gráfico de barras de citas por mes y estado en ${anio}`}
       style={{
         display: 'flex',
         alignItems: 'flex-end',
@@ -109,115 +123,171 @@ function GraficoBarras({ series, anio }: { series: SerieMedico[]; anio: number }
         overflowX: 'auto',
       }}
     >
-      {MESES.map((mes, i) => (
-        <div
-          key={mes}
-          style={{
-            flex: '1 0 44px',
-            height: '100%',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            gap: 4,
-          }}
-        >
+      {MESES.map((mes, i) => {
+        const t = totalesPorMes[i];
+        const totalMes = t.agendadas + t.atendidas + t.canceladas + t.noAsistio;
+        return (
           <div
+            key={mes}
             style={{
-              flex: 1,
-              width: '100%',
+              flex: '1 0 44px',
+              height: '100%',
               display: 'flex',
-              alignItems: 'flex-end',
-              justifyContent: 'center',
-              gap: 2,
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 4,
             }}
           >
-            {series.map((s, idx) => {
-              const valor = s.citasPorMes[i] ?? 0;
-              return (
-                <div
-                  key={s.medicoId}
-                  title={`${s.medico} — ${mes}: ${valor} ${valor === 1 ? 'cita' : 'citas'}`}
-                  aria-label={`${s.medico}, ${mes}: ${valor}`}
-                  style={{
-                    width: 8,
-                    height: `${(valor / maximo) * 100}%`,
-                    minHeight: valor > 0 ? 2 : 0,
-                    background: colorPara(idx),
-                    borderRadius: '2px 2px 0 0',
-                  }}
-                />
-              );
-            })}
+            <div
+              style={{
+                flex: 1,
+                width: '100%',
+                display: 'flex',
+                alignItems: 'flex-end',
+                justifyContent: 'center',
+              }}
+              title={`${mes}: ${totalMes} citas`}
+            >
+              {/* Barras apiladas */}
+              <div
+                style={{
+                  display: 'flex',
+                  flexDirection: 'column-reverse',
+                  width: '60%',
+                  height: '100%',
+                  justifyContent: 'flex-start',
+                }}
+              >
+                {t.agendadas > 0 && (
+                  <div
+                    style={{
+                      height: `${(t.agendadas / maximo) * 100}%`,
+                      background: COLORES_ESTADO.agendadas,
+                      borderRadius: '2px 2px 0 0',
+                    }}
+                    title={`Agendadas: ${t.agendadas}`}
+                  />
+                )}
+                {t.atendidas > 0 && (
+                  <div
+                    style={{
+                      height: `${(t.atendidas / maximo) * 100}%`,
+                      background: COLORES_ESTADO.atendidas,
+                    }}
+                    title={`Atendidas: ${t.atendidas}`}
+                  />
+                )}
+                {t.canceladas > 0 && (
+                  <div
+                    style={{
+                      height: `${(t.canceladas / maximo) * 100}%`,
+                      background: COLORES_ESTADO.canceladas,
+                    }}
+                    title={`Canceladas: ${t.canceladas}`}
+                  />
+                )}
+                {t.noAsistio > 0 && (
+                  <div
+                    style={{
+                      height: `${(t.noAsistio / maximo) * 100}%`,
+                      background: COLORES_ESTADO.noAsistio,
+                    }}
+                    title={`No Asistió: ${t.noAsistio}`}
+                  />
+                )}
+              </div>
+            </div>
+            <small style={{ fontSize: 11, color: '#64748b' }}>{mes}</small>
           </div>
-          <small style={{ fontSize: 11, color: '#64748b' }}>{mes}</small>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
 
-/** Leyenda: color de cada médico con su total anual. */
-function Leyenda({ series }: { series: SerieMedico[] }) {
+function Leyenda() {
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 12 }}>
-      {series.map((s, idx) => (
-        <span key={s.medicoId} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
-          <span
-            aria-hidden="true"
-            style={{ width: 12, height: 12, borderRadius: 3, background: colorPara(idx) }}
-          />
-          {s.medico} <strong>({s.total})</strong>
-        </span>
-      ))}
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginTop: 12, justifyContent: 'center' }}>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+        <span style={{ width: 12, height: 12, borderRadius: 3, background: COLORES_ESTADO.agendadas }} />
+        Agendadas
+      </span>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+        <span style={{ width: 12, height: 12, borderRadius: 3, background: COLORES_ESTADO.atendidas }} />
+        Atendidas
+      </span>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+        <span style={{ width: 12, height: 12, borderRadius: 3, background: COLORES_ESTADO.canceladas }} />
+        Canceladas
+      </span>
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+        <span style={{ width: 12, height: 12, borderRadius: 3, background: COLORES_ESTADO.noAsistio }} />
+        No Asistió
+      </span>
     </div>
   );
 }
 
-/** Tabla con el detalle mes a mes y los totales por médico y general. */
+/** Tabla con el detalle por médico y estado. */
 function TablaResumen({ reporte }: { reporte: ReporteCitasPorMes }) {
-  const totalPorMes = MESES.map((_, i) =>
-    reporte.series.reduce((acc, s) => acc + (s.citasPorMes[i] ?? 0), 0),
-  );
-
   return (
     <div className="tarjeta" style={{ marginTop: 16 }}>
-      <h2 style={{ marginTop: 0, fontSize: 18 }}>Detalle por mes</h2>
+      <h2 style={{ marginTop: 0, fontSize: 18 }}>Detalle por médico</h2>
       <div className="tabla-contenedor">
         <table>
           <thead>
             <tr>
               <th>Médico / terapista</th>
-              {MESES.map((m) => (
-                <th key={m} style={{ textAlign: 'right' }}>
-                  {m}
-                </th>
-              ))}
+              <th style={{ textAlign: 'right' }}>Agendadas</th>
+              <th style={{ textAlign: 'right' }}>Atendidas</th>
+              <th style={{ textAlign: 'right' }}>Canceladas</th>
+              <th style={{ textAlign: 'right' }}>No Asistió</th>
               <th style={{ textAlign: 'right' }}>Total</th>
             </tr>
           </thead>
           <tbody>
-            {reporte.series.map((s) => (
-              <tr key={s.medicoId}>
-                <td>{s.medico}</td>
-                {s.citasPorMes.map((v, i) => (
-                  <td key={i} style={{ textAlign: 'right' }}>
-                    {v}
+            {reporte.series.map((s) => {
+              const totalAgendadas = s.agendadas.reduce((a, b) => a + b, 0);
+              const totalAtendidas = s.atendidas.reduce((a, b) => a + b, 0);
+              const totalCanceladas = s.canceladas.reduce((a, b) => a + b, 0);
+              const totalNoAsistio = s.noAsistio.reduce((a, b) => a + b, 0);
+              return (
+                <tr key={s.medicoId}>
+                  <td>{s.medico}</td>
+                  <td style={{ textAlign: 'right' }}>{totalAgendadas}</td>
+                  <td style={{ textAlign: 'right' }}>{totalAtendidas}</td>
+                  <td style={{ textAlign: 'right' }}>{totalCanceladas}</td>
+                  <td style={{ textAlign: 'right' }}>{totalNoAsistio}</td>
+                  <td style={{ textAlign: 'right' }}>
+                    <strong>{s.total}</strong>
                   </td>
-                ))}
-                <td style={{ textAlign: 'right' }}>
-                  <strong>{s.total}</strong>
-                </td>
-              </tr>
-            ))}
+                </tr>
+              );
+            })}
             <tr>
               <td>
                 <strong>Total general</strong>
               </td>
-              {totalPorMes.map((v, i) => (
-                <td key={i} style={{ textAlign: 'right' }}>
-                  <strong>{v}</strong>
-                </td>
-              ))}
+              <td style={{ textAlign: 'right' }}>
+                <strong>
+                  {reporte.series.reduce((acc, s) => acc + s.agendadas.reduce((a, b) => a + b, 0), 0)}
+                </strong>
+              </td>
+              <td style={{ textAlign: 'right' }}>
+                <strong>
+                  {reporte.series.reduce((acc, s) => acc + s.atendidas.reduce((a, b) => a + b, 0), 0)}
+                </strong>
+              </td>
+              <td style={{ textAlign: 'right' }}>
+                <strong>
+                  {reporte.series.reduce((acc, s) => acc + s.canceladas.reduce((a, b) => a + b, 0), 0)}
+                </strong>
+              </td>
+              <td style={{ textAlign: 'right' }}>
+                <strong>
+                  {reporte.series.reduce((acc, s) => acc + s.noAsistio.reduce((a, b) => a + b, 0), 0)}
+                </strong>
+              </td>
               <td style={{ textAlign: 'right' }}>
                 <strong>{reporte.totalGeneral}</strong>
               </td>

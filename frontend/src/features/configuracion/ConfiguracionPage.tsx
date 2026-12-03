@@ -4,12 +4,6 @@ import { DIAS_SEMANA, ESPECIALIDADES, Especialidad, Horario, Medico, TipoProfesi
 import { Alerta, Cargando, SelectorMedico } from '../../shared/components';
 import { mensajeDe, useCarga } from '../../shared/hooks';
 
-/**
- * RF3: el administrador configura los parámetros del agendamiento autónomo:
- *  - ventana de tiempo (semanas) en que se habilitan las citas,
- *  - por cada profesional: días que atiende, franja horaria e intervalo.
- * Además gestiona los profesionales (alta y activación).
- */
 export function ConfiguracionPage() {
   return (
     <section>
@@ -25,17 +19,25 @@ export function ConfiguracionPage() {
 function VentanaAgendamiento() {
   const config = useCarga(() => configuracionApi.obtener(), []);
   const [semanas, setSemanas] = useState(4);
+  const [horas, setHoras] = useState(48); // CR-01
   const [msg, setMsg] = useState<{ tipo: 'error' | 'exito'; texto: string } | null>(null);
 
   useEffect(() => {
-    if (config.datos) setSemanas(config.datos.ventanaSemanas);
+    if (config.datos) {
+      setSemanas(config.datos.ventanaSemanas);
+      setHoras(config.datos.horasAnticipacionCancelacion); // CR-01
+    }
   }, [config.datos]);
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await configuracionApi.actualizar(semanas);
-      setMsg({ tipo: 'exito', texto: `Los pacientes podrán agendar hasta ${semanas} semanas adelante.` });
+      // CR-01: Enviamos ambos parámetros
+      await configuracionApi.actualizar({ ventanaSemanas: semanas, horasAnticipacionCancelacion: horas });
+      setMsg({ 
+        tipo: 'exito', 
+        texto: `Los pacientes podrán agendar hasta ${semanas} semanas adelante y cancelar con mínimo ${horas} horas de anticipación.` 
+      });
     } catch (err) {
       setMsg({ tipo: 'error', texto: mensajeDe(err) });
     }
@@ -43,7 +45,7 @@ function VentanaAgendamiento() {
 
   return (
     <form className="tarjeta" onSubmit={guardar}>
-      <h2>Ventana de agendamiento</h2>
+      <h2>Parámetros globales</h2>
       {config.cargando ? (
         <Cargando />
       ) : (
@@ -59,7 +61,19 @@ function VentanaAgendamiento() {
               onChange={(e) => setSemanas(Number(e.target.value))}
             />
           </div>
-          <button className="boton">Guardar</button>
+          {/* CR-01: Nuevo campo */}
+          <div className="campo">
+            <label htmlFor="horas-cancelacion">Horas mínimas para cancelar</label>
+            <input
+              id="horas-cancelacion"
+              type="number"
+              min={1}
+              max={720}
+              value={horas}
+              onChange={(e) => setHoras(Number(e.target.value))}
+            />
+          </div>
+          <button className="boton">Guardar configuración</button>
         </div>
       )}
       {msg && <Alerta tipo={msg.tipo}>{msg.texto}</Alerta>}
@@ -85,9 +99,7 @@ function Profesionales() {
         <SelectorMedico medicos={medicos.datos ?? []} valor={medicoId} onChange={setMedicoId} />
       )}
 
-      {medico && <EditorHorario key={medico.id} medico={medico} onGuardado={actualizarEnLista} />
-       
-      }
+      {medico && <EditorHorario key={medico.id} medico={medico} onGuardado={actualizarEnLista} />}
 
       <NuevoProfesional
         onCreado={(m) => {
@@ -231,10 +243,6 @@ function NuevoProfesional({ onCreado }: { onCreado: (m: Medico) => void }) {
   );
 }
 
-/**
- * HU-10: el administrador vincula el profesional con su cuenta de Keycloak.
- * Es un bloque aparte (no un <form>) porque vive dentro del formulario del horario.
- */
 function CuentaDelProfesional({ medico, onGuardado }: { medico: Medico; onGuardado: (m: Medico) => void }) {
   const [usuario, setUsuario] = useState(medico.usuario ?? '');
   const [msg, setMsg] = useState<{ tipo: 'error' | 'exito'; texto: string } | null>(null);

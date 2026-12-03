@@ -23,12 +23,12 @@ const ETIQUETA_ESTADO: Record<EstadoCita, string> = {
   AGENDADA: 'Agendada',
   ATENDIDA: 'Atendida',
   CANCELADA: 'Cancelada',
+  NO_ASISTIO: 'No asistió', // <-- CR-03
 };
 
 export function EstadoBadge({ estado }: { estado: EstadoCita }) {
   return <span className={`badge badge-${estado.toLowerCase()}`}>{ETIQUETA_ESTADO[estado]}</span>;
 }
-
 
 export function SelectorMedico(props: {
   medicos: Medico[];
@@ -56,8 +56,7 @@ export function SelectorMedico(props: {
 }
 
 // ---------------------------------------------------------------------------
-// Buscador de pacientes con AUTOCOMPLETADO por cédula (mejora sugerida en el
-// segundo corte). Accesible por teclado: flechas, Enter y Escape.
+// Buscador de pacientes con AUTOCOMPLETADO por cédula
 // ---------------------------------------------------------------------------
 export function BuscadorPaciente({ onSeleccionar }: { onSeleccionar: (p: SugerenciaPaciente) => void }) {
   const [texto, setTexto] = useState('');
@@ -72,7 +71,7 @@ export function BuscadorPaciente({ onSeleccionar }: { onSeleccionar: (p: Sugeren
       setSugerencias([]);
       return;
     }
-    let vigente = true; // ignora respuestas que llegan tarde (condición de carrera)
+    let vigente = true;
     pacientesApi
       .autocompletar(buscado)
       .then((r) => vigente && (setSugerencias(r), setActivo(-1), setError(null)))
@@ -134,8 +133,7 @@ export function BuscadorPaciente({ onSeleccionar }: { onSeleccionar: (p: Sugeren
 }
 
 // ---------------------------------------------------------------------------
-// Tabla de citas reutilizada por RF1 (agenda), RF5 (historial) y "Mis citas".
-// Las columnas se eligen por props en lugar de duplicar la tabla.
+// Tabla de citas reutilizada
 // ---------------------------------------------------------------------------
 export function TablaCitas(props: {
   citas: CitaDetalle[];

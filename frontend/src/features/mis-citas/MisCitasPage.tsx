@@ -1,25 +1,25 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { citasApi } from '../../core/http/api';
-import { CitaDetalle } from '../../core/types';
+import { citasApi, configuracionApi } from '../../core/http/api';
+import { CitaDetalle, MotivoCancelacion } from '../../core/types';
 import { Alerta, Cargando, TablaCitas } from '../../shared/components';
-import { diasEntre, hoyIso } from '../../shared/fechas';
+import { hoyIso } from '../../shared/fechas';
 import { mensajeDe, useCarga } from '../../shared/hooks';
 import { Icono } from '../../shared/iconos';
 import { ModalCancelarCita } from '../../shared/ModalCancelarCita';
 
-/** Debe coincidir con ANTICIPACION_MINIMA_CANCELACION_DIAS del backend. */
-const ANTICIPACION_DIAS = 2;
-
 export function MisCitasPage() {
   const citas = useCarga(() => citasApi.misCitas(), []);
+  // CR-01: Leemos las horas de anticipación configuradas por el administrador
+  const config = useCarga(() => configuracionApi.obtener(), []);
+  
   const [msg, setMsg] = useState<{ tipo: 'error' | 'exito'; texto: string } | null>(null);
   const [aCancelar, setACancelar] = useState<CitaDetalle | null>(null);
 
-  const confirmarCancelacion = async (justificacion: string) => {
+  const confirmarCancelacion = async (motivo: MotivoCancelacion, detalle?: string) => {
     if (!aCancelar) return;
     try {
-      await citasApi.cancelar(aCancelar.id, justificacion);
+      await citasApi.cancelar(aCancelar.id, motivo, detalle);
       setMsg({ tipo: 'exito', texto: 'Su cita fue cancelada.' });
       setACancelar(null);
       await citas.recargar();
@@ -31,6 +31,7 @@ export function MisCitasPage() {
   };
 
   const hoy = hoyIso();
+  const horasRequeridas = config.datos?.horasAnticipacionCancelacion ?? 48;
 
   return (
     <section>
@@ -52,13 +53,19 @@ export function MisCitasPage() {
             vacio="Aún no tiene citas. ¡Agende la primera!"
             acciones={(c) => {
               if (c.estado !== 'AGENDADA' || c.fecha < hoy) return null;
-              // Prevenir el error en vez de mostrarlo después (usabilidad).
-              const aTiempo = diasEntre(hoy, c.fecha) >= ANTICIPACION_DIAS;
+
+              // CR-01: Cálculo dinámico de horas restantes
+              const fechaHoraCita = new Date(`${c.fecha}T${c.hora}:00`);
+              const fechaHoraAhora = new Date();
+              const horasDiferencia = (fechaHoraCita.getTime() - fechaHoraAhora.getTime()) / (1000 * 60 * 60);
+              
+              const aTiempo = horasDiferencia >= horasRequeridas;
+
               return (
                 <button
                   className="boton peligro pequeno"
                   disabled={!aTiempo}
-                  title={aTiempo ? undefined : `Solo se puede cancelar con ${ANTICIPACION_DIAS} días de anticipación`}
+                  title={aTiempo ? undefined : `Solo se puede cancelar con ${horasRequeridas} horas de anticipación`}
                   onClick={() => setACancelar(c)}
                 >
                   Cancelar

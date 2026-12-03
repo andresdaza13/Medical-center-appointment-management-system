@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../core/auth/AuthContext';
 import { citasApi, exportacionApi, medicosApi } from '../../core/http/api';
-import { CitaDetalle } from '../../core/types';
+import { CitaDetalle, MotivoCancelacion } from '../../core/types';
 import { Alerta, Cargando, SelectorMedico, TablaCitas } from '../../shared/components';
 import { fechaLarga, hoyIso } from '../../shared/fechas';
 import { mensajeDe, useCarga } from '../../shared/hooks';
@@ -10,13 +10,12 @@ import { Icono } from '../../shared/iconos';
 import { ModalCancelarCita } from '../../shared/ModalCancelarCita';
 
 /**
- * RF1: listar las citas de un médico en una fecha (búsqueda con filtros y
- * resultados en tabla, con la cantidad de citas).
- * RF4: exportar ese mismo listado a CSV (o texto plano para imprimir).
+ * RF1: listar las citas de un médico en una fecha.
+ * RF4: exportar el listado.
+ * CR-03: marcar inasistencia.
  */
 export function AgendaPage() {
   const { tieneRol } = useAuth();
-  // HU-10: un médico (sin otro rol de personal) ve directamente SU agenda.
   const esSoloMedico = tieneRol('medico') && !tieneRol('agendador', 'administrador');
   const medicos = useCarga(() => (esSoloMedico ? Promise.resolve([]) : medicosApi.listar()), [esSoloMedico]);
   const propio = useCarga(() => (esSoloMedico ? medicosApi.yo() : Promise.resolve(undefined)), [esSoloMedico]);
@@ -42,10 +41,11 @@ export function AgendaPage() {
     }
   };
 
-  const confirmarCancelacion = async (justificacion: string) => {
+  // CR-01: Nueva firma del modal
+  const confirmarCancelacion = async (motivo: MotivoCancelacion, detalle?: string) => {
     if (!aCancelar) return;
     try {
-      await citasApi.cancelar(aCancelar.id, justificacion);
+      await citasApi.cancelar(aCancelar.id, motivo, detalle);
       setMensaje({ tipo: 'exito', texto: 'Cita cancelada. El turno quedó libre.' });
       await agenda.recargar();
     } catch (e) {
@@ -55,7 +55,21 @@ export function AgendaPage() {
     }
   };
 
+  // CR-03: Función para marcar inasistencia
+  const marcarInasistencia = async (citaId: number) => {
+    try {
+      await citasApi.marcarNoAsistio(citaId);
+      setMensaje({ tipo: 'exito', texto: 'Cita marcada como "No asistió".' });
+      await agenda.recargar();
+    } catch (e) {
+      setMensaje({ tipo: 'error', texto: mensajeDe(e) });
+    }
+  };
+
   const puedeCancelar = tieneRol('agendador', 'administrador');
+  // Solo el personal autorizado puede marcar inasistencia (medico, agendador, admin)
+  const puedeMarcarInasistencia = tieneRol('medico', 'agendador', 'administrador');
+  const hoy = hoyIso();
 
   return (
     <section>
@@ -91,6 +105,7 @@ export function AgendaPage() {
 
       {!esSoloMedico && !medicoId && <p className="vacio">Seleccione un médico o terapista para ver su agenda.</p>}
       {medicoId && agenda.cargando && <Cargando />}
+      
       {agenda.datos && (
         <div className="tarjeta">
           <div className="resumen-agenda">
@@ -114,16 +129,29 @@ export function AgendaPage() {
             citas={agenda.datos.citas}
             mostrar={{ paciente: true }}
             vacio="No hay citas para este día."
-            acciones={
-              puedeCancelar
-                ? (c) =>
-                    c.estado === 'AGENDADA' && (
-                      <button className="boton peligro pequeno" onClick={() => setACancelar(c)}>
-                        Cancelar
-                      </button>
-                    )
-                : undefined
-            }
+            acciones={(c) => {
+              if (c.estado !== 'AGENDADA') return null;
+
+              // CR-03: Solo permitir "No asistió" si la cita es del día actual o de días pasados
+              const esPasadoOHoy = c.fecha <= hoy;
+
+              if (!puedeCancelar && !puedeMarcarInasistencia) return null;
+
+              return (
+                <div style={{ display: 'flex', gap: '0.5rem', justifyContent: 'flex-end' }}>
+                  {puedeCancelar && (
+                    <button className="boton peligro pequeno" onClick={() => setACancelar(c)}>
+                      Cancelar
+                    </button>
+                  )}
+                  {puedeMarcarInasistencia && esPasadoOHoy && (
+                    <button className="boton secundario pequeno" onClick={() => marcarInasistencia(c.id)}>
+                      No asistió
+                    </button>
+                  )}
+                </div>
+              );
+            }}
           />
         </div>
       )}

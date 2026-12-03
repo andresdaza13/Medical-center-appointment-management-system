@@ -24,17 +24,10 @@ export interface AgendarCitaCmd {
   medicoId: number;
   fecha: string;
   hora: string;
-  /** Obligatorio cuando agenda el personal; se ignora si agenda el propio paciente. */
   pacienteId?: number;
   observacion?: string;
 }
 
-/**
- * Caso de uso: agendar y cancelar citas (RF2 autónomo y agendamiento manual).
- *
- * Fíjate en que este servicio NO contiene ni un `if` de reglas de negocio: solo
- * orquesta (carga datos, ejecuta la cadena de reglas, crea la cita, guarda).
- */
 @Injectable()
 export class AgendarCitaService {
   private readonly reglas: ReglaAgendamiento;
@@ -46,8 +39,6 @@ export class AgendarCitaService {
     private readonly configuracion: ConfiguracionService,
     @Inject(RELOJ) private readonly reloj: Reloj,
   ) {
-    // El ORDEN importa: primero las reglas baratas (en memoria), al final las
-    // que consultan la base de datos.
     this.reglas = encadenar([
       new MedicoDisponibleRegla(),
       new FechaNoPasadaRegla(),
@@ -87,19 +78,44 @@ export class AgendarCitaService {
     return this.citas.guardar(cita);
   }
 
-  async cancelar(usuario: UsuarioAutenticado, citaId: number, justificacion: string): Promise<Cita> {    const cita = await this.citas.buscarPorId(citaId);
+  async cancelar(usuario: UsuarioAutenticado, citaId: number, motivo: string, detalle?: string): Promise<Cita> {
+    const cita = await this.citas.buscarPorId(citaId);
     if (!cita) throw new RecursoNoEncontradoError('Cita', citaId);
 
-    // Un paciente solo puede cancelar SUS citas (control de acceso a nivel de
-    // objeto; previene el fallo OWASP A01 "Broken Access Control").
+    // Control de acceso (IDOR)
     if (!usuario.esPersonal()) {
       const propio = await this.pacientes.obtenerPerfilPropio(usuario);
       if (propio.id !== cita.pacienteId) throw new AccesoDenegadoError('Solo puede cancelar sus propias citas');
     }
 
-      // Las reglas (2 días, justificación) las decide la entidad; aquí solo se
-    // traduce "quién cancela" al lenguaje del dominio.
-    cita.cancelar({ hoy: this.reloj.hoy(), justificacion, esAutonoma: !usuario.esPersonal() });
+    // Obtener la configuración actual de las horas (CR-01)
+    const config = await this.configuracion.obtener();
+
+    cita.cancelar({ 
+      hoy: this.reloj.hoy(), 
+      horaActual: this.reloj.horaActual(),
+      motivo,
+      detalle,
+      horasAnticipacionRequeridas: config.horasAnticipacionCancelacion,
+      esAutonoma: !usuario.esPersonal() 
+    });
+    
+    return this.citas.guardar(cita);
+  }
+
+  // CR-03: Marcar inasistencia
+  async marcarNoAsistio(usuario: UsuarioAutenticado, citaId: number): Promise<Cita> {
+    const cita = await this.citas.buscarPorId(citaId);
+    if (!cita) throw new RecursoNoEncontradoError('Cita', citaId);
+
+    // Solo el personal de la clínica (médicos/agendadores) puede hacer esto
+    if (!usuario.esPersonal()) {
+      throw new AccesoDenegadoError('Solo el personal autorizado puede marcar inasistencias');
+    }
+
+    // Llamamos al dominio pasándole la fecha actual del reloj
+    cita.marcarNoAsistio(this.reloj.hoy());
+    
     return this.citas.guardar(cita);
   }
 
@@ -109,8 +125,6 @@ export class AgendarCitaService {
     esAutonomo: boolean,
   ): Promise<number> {
     if (esAutonomo) {
-      // El paciente NUNCA elige el pacienteId: se toma de su token. Así no
-      // puede agendar a nombre de otra persona manipulando la petición.
       const propio = await this.pacientes.obtenerPerfilPropio(usuario);
       return propio.id!;
     }

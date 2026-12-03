@@ -49,9 +49,11 @@ export class CitaRepositoryEnMemoria implements CitaRepository {
 
 export class CitaConsultasEnMemoria implements CitaConsultas {
   constructor(public resultado: CitaDetalle[] = []) {}
+  
   async delMedicoEnFecha(medicoId: number, fecha: FechaCalendario) {
     return this.resultado.filter((c) => c.medico.id === medicoId && c.fecha === fecha.toString());
   }
+  
   async delPaciente(pacienteId: number) {
     return this.resultado.filter((c) => c.paciente.id === pacienteId);
   }
@@ -61,9 +63,17 @@ export class CitaConsultasEnMemoria implements CitaConsultas {
     const grupos = new Map<string, ConteoMensual>();
     for (const c of this.resultado) {
       const fecha = FechaCalendario.desde(c.fecha);
-      if (fecha.anio !== anio || c.estado === EstadoCita.CANCELADA) continue;
-      const clave = `${c.medico.id}-${fecha.mes}`;
-      const grupo = grupos.get(clave) ?? { medicoId: c.medico.id, medicoNombre: c.medico.nombres, mes: fecha.mes, cantidad: 0 };
+      if (fecha.anio !== anio) continue;
+      
+      // Incluimos el estado en la clave para agrupar por él
+      const clave = `${c.medico.id}-${fecha.mes}-${c.estado}`;
+      const grupo = grupos.get(clave) ?? { 
+        medicoId: c.medico.id, 
+        medicoNombre: c.medico.nombres, 
+        mes: fecha.mes, 
+        estado: c.estado,
+        cantidad: 0 
+      };
       grupo.cantidad++;
       grupos.set(clave, grupo);
     }

@@ -6,6 +6,14 @@ export enum EstadoCita {
   AGENDADA = 'AGENDADA',
   ATENDIDA = 'ATENDIDA',
   CANCELADA = 'CANCELADA',
+  NO_ASISTIO = 'NO_ASISTIO', // CR-03
+}
+
+export enum MotivoCancelacion {
+  VIAJE = 'VIAJE',
+  SALUD = 'SALUD',
+  TRABAJO = 'TRABAJO',
+  OTRO = 'OTRO',
 }
 
 export interface DatosCita {
@@ -18,16 +26,18 @@ export interface DatosCita {
   creadoPor: string;
 }
 
-/** RF6: el paciente cancela con mínimo 2 días de anticipación. */
-export const ANTICIPACION_MINIMA_CANCELACION_DIAS = 2;
 export const JUSTIFICACION_MIN = 10;
 export const JUSTIFICACION_MAX = 500;
 
 /** Datos que la entidad necesita para decidir si puede cancelarse. */
 export interface SolicitudCancelacion {
   hoy: FechaCalendario;
-  justificacion: string;
-  /** true cuando cancela el propio paciente desde la web (aplica la anticipación). */
+  horaActual: HoraDelDia;
+  motivo: string; // VIAJE, SALUD, TRABAJO u OTRO
+  detalle?: string;
+  /** Horas mínimas configuradas por el administrador (CR-01). */
+  horasAnticipacionRequeridas: number;
+  /** true cuando cancela el propio paciente desde la web. */
   esAutonoma: boolean;
 }
 
@@ -37,19 +47,6 @@ export interface Cancelacion {
   fecha: FechaCalendario;
 }
 
-/**
- * ENTIDAD Cita con su ciclo de vida:
- *
- *   AGENDADA ──cancelar()──▶ CANCELADA
- *       └────atender()────▶ ATENDIDA
- *
- * Las transiciones inválidas (cancelar una cita atendida, por ejemplo) las
- * impide la propia entidad, no el controlador ni la interfaz gráfica.
- *
- * Nota: la entidad solo guarda los ids de médico y paciente, no los objetos.
- * Así cada agregado se carga y se modifica por separado (regla de DDD:
- * referenciar otros agregados por identidad).
- */
 export class Cita {
   private constructor(
     private _id: number | undefined,
@@ -65,32 +62,49 @@ export class Cita {
     }
     return new Cita(undefined, { ...datos, observacion }, EstadoCita.AGENDADA);
   }
-    static reconstituir(id: number, datos: DatosCita, estado: EstadoCita, cancelacion?: Cancelacion): Cita {
+
+  static reconstituir(id: number, datos: DatosCita, estado: EstadoCita, cancelacion?: Cancelacion): Cita {
     return new Cita(id, datos, estado, cancelacion);
   }
 
-  cancelar({ hoy, justificacion, esAutonoma }: SolicitudCancelacion): void {
+  cancelar({ hoy, horaActual, motivo, detalle, horasAnticipacionRequeridas, esAutonoma }: SolicitudCancelacion): void {
     if (this._estado !== EstadoCita.AGENDADA) {
       throw new ReglaNegocioError(`No se puede cancelar una cita en estado ${this._estado}`);
     }
     if (this.datos.fecha.esAnteriorA(hoy)) {
       throw new ReglaNegocioError('No se puede cancelar una cita de una fecha pasada');
     }
-    // Solo el paciente queda limitado: el personal debe poder cancelar a última
-    // hora (p. ej. el médico se enferma la víspera).
-    if (esAutonoma && hoy.diasHasta(this.datos.fecha) < ANTICIPACION_MINIMA_CANCELACION_DIAS) {
-      throw new ReglaNegocioError(
-        `Solo puede cancelar con mínimo ${ANTICIPACION_MINIMA_CANCELACION_DIAS} días de anticipación`,
-      );
+    
+    // Validar regla dinámica en horas
+    if (esAutonoma) {
+      const diasDiferencia = hoy.diasHasta(this.datos.fecha);
+      const horasDiferencia = (diasDiferencia * 24) + ((this.datos.hora.minutosDesdeMedianoche - horaActual.minutosDesdeMedianoche) / 60);
+      
+      if (horasDiferencia < horasAnticipacionRequeridas) {
+        throw new ReglaNegocioError(
+          `Solo puede cancelar con mínimo ${horasAnticipacionRequeridas} horas de anticipación`,
+        );
+      }
     }
-    const motivo = justificacion?.trim() ?? '';
-    if (motivo.length < JUSTIFICACION_MIN || motivo.length > JUSTIFICACION_MAX) {
-      throw new ReglaNegocioError(
-        `La justificación debe tener entre ${JUSTIFICACION_MIN} y ${JUSTIFICACION_MAX} caracteres`,
-      );
+
+    // Validar justificación de lista
+    if (!motivo || !Object.values(MotivoCancelacion).includes(motivo as MotivoCancelacion)) {
+      throw new ReglaNegocioError('Debe seleccionar un motivo de cancelación válido');
     }
+    
+    let textoFinal = motivo;
+    if (motivo === MotivoCancelacion.OTRO) {
+      const detalleLimpio = detalle?.trim() ?? '';
+      if (detalleLimpio.length < JUSTIFICACION_MIN || detalleLimpio.length > JUSTIFICACION_MAX) {
+        throw new ReglaNegocioError(
+          `Al elegir "Otro", debe escribir un detalle entre ${JUSTIFICACION_MIN} y ${JUSTIFICACION_MAX} caracteres`,
+        );
+      }
+      textoFinal = `OTRO: ${detalleLimpio}`;
+    }
+
     this._estado = EstadoCita.CANCELADA;
-    this._cancelacion = { motivo, fecha: hoy };
+    this._cancelacion = { motivo: textoFinal, fecha: hoy };
   }
 
   atender(): void {
@@ -100,7 +114,20 @@ export class Cita {
     this._estado = EstadoCita.ATENDIDA;
   }
 
-  /** Una cita activa ocupa su turno en la agenda del médico. */
+  /** CR-03: Marcar una cita como "No asistió" validando que no sea futura */
+  marcarNoAsistio(hoy: FechaCalendario): void {
+    if (this._estado !== EstadoCita.AGENDADA) {
+      throw new ReglaNegocioError(`No se puede marcar como no asistió una cita en estado ${this._estado}`);
+    }
+    
+    // Validación del criterio: "Solo se puede marcar en citas del día o días pasados"
+    if (this.datos.fecha.esPosteriorA(hoy)) {
+      throw new ReglaNegocioError('No se puede marcar como no asistió una cita futura');
+    }
+
+    this._estado = EstadoCita.NO_ASISTIO;
+  }
+
   estaActiva(): boolean {
     return this._estado !== EstadoCita.CANCELADA;
   }

@@ -2,7 +2,7 @@ import { ConfiguracionAgendamiento } from '../../configuracion/domain/configurac
 import { ConflictoError, ReglaNegocioError } from '../../shared/domain/errors';
 import { CitaRepositoryEnMemoria, f, h, unHorario, unMedico } from '../../testing/dobles';
 import { CalculadoraDisponibilidad } from './calculadora-disponibilidad';
-import { Cita, EstadoCita } from './cita';
+import { Cita, EstadoCita, MotivoCancelacion } from './cita';
 import { encadenar, ReglaAgendamiento, SolicitudAgendamiento } from './reglas/regla-agendamiento';
 import {
   DiaAtencionRegla,
@@ -16,10 +16,34 @@ import {
 
 // "Ahora" = lunes 2 de noviembre de 2026, 06:00
 const AHORA = { hoy: f('2026-11-02'), horaActual: h('06:00') };
-  // Cita del miércoles 4; "hoy" es el lunes 2 → faltan exactamente 2 días.
-const motivo = 'Viaje de trabajo imprevisto';
-const porPaciente = (hoy = AHORA.hoy, justificacion = motivo) => ({ hoy, justificacion, esAutonoma: true });
-const porPersonal = (hoy = AHORA.hoy, justificacion = motivo) => ({ hoy, justificacion, esAutonoma: false });
+const HORAS_ANTICIPACION = 48;
+
+// Cita del miércoles 4; "hoy" es el lunes 2 → faltan exactamente 49 horas (2 días + 1 hora).
+const porPaciente = (
+  hoy = AHORA.hoy, 
+  motivo = MotivoCancelacion.VIAJE, 
+  detalle?: string
+) => ({ 
+  hoy, 
+  horaActual: AHORA.horaActual, 
+  motivo, 
+  detalle, 
+  horasAnticipacionRequeridas: HORAS_ANTICIPACION, 
+  esAutonoma: true 
+});
+
+const porPersonal = (
+  hoy = AHORA.hoy, 
+  motivo = MotivoCancelacion.VIAJE, 
+  detalle?: string
+) => ({ 
+  hoy, 
+  horaActual: AHORA.horaActual, 
+  motivo, 
+  detalle, 
+  horasAnticipacionRequeridas: HORAS_ANTICIPACION, 
+  esAutonoma: false 
+});
 
 describe('Cita (ciclo de vida)', () => {
   const nueva = () =>
@@ -31,7 +55,7 @@ describe('Cita (ciclo de vida)', () => {
     expect(c.estaActiva()).toBe(true);
   });
 
-   it('al cancelarse deja de estar activa (libera el turno)', () => {
+  it('al cancelarse deja de estar activa (libera el turno)', () => {
     const c = nueva();
     c.cancelar(porPaciente());
     expect(c.estado).toBe(EstadoCita.CANCELADA);
@@ -40,8 +64,8 @@ describe('Cita (ciclo de vida)', () => {
 
   it('guarda la justificación y la fecha de cancelación (trazabilidad)', () => {
     const c = nueva();
-    c.cancelar(porPaciente(AHORA.hoy, '  Viaje de trabajo imprevisto  '));
-    expect(c.motivoCancelacion).toBe('Viaje de trabajo imprevisto');
+    c.cancelar(porPaciente(AHORA.hoy, MotivoCancelacion.OTRO, '  Viaje de trabajo imprevisto  '));
+    expect(c.motivoCancelacion).toBe('OTRO: Viaje de trabajo imprevisto');
     expect(c.fechaCancelacion?.toString()).toBe('2026-11-02');
   });
 
@@ -59,13 +83,13 @@ describe('Cita (ciclo de vida)', () => {
     expect(() => nueva().cancelar(porPersonal(f('2026-11-05')))).toThrow(ReglaNegocioError);
   });
 
-  describe('RF6: anticipación mínima de 2 días', () => {
-    it('el paciente puede cancelar con exactamente 2 días de anticipación', () => {
+  describe('CR-01: anticipación mínima configurable en horas', () => {
+    it('el paciente puede cancelar con 49 horas de anticipación (cumple las 48)', () => {
       expect(() => nueva().cancelar(porPaciente(f('2026-11-02')))).not.toThrow();
     });
 
     it.each(['2026-11-03', '2026-11-04'])('el paciente NO puede cancelar si hoy es %s', (hoy) => {
-      expect(() => nueva().cancelar(porPaciente(f(hoy)))).toThrow(/2 días de anticipación/);
+      expect(() => nueva().cancelar(porPaciente(f(hoy)))).toThrow(/48 horas de anticipación/);
     });
 
     it('el personal sí puede cancelar a última hora', () => {
@@ -73,17 +97,17 @@ describe('Cita (ciclo de vida)', () => {
     });
   });
 
-  describe('RF6: justificación obligatoria', () => {
-    it.each(['', '   ', 'corta'])('rechaza la justificación "%s"', (justificacion) => {
-      expect(() => nueva().cancelar(porPaciente(AHORA.hoy, justificacion))).toThrow(/justificación/);
+  describe('CR-01: justificación obligatoria solo si es OTRO', () => {
+    it.each(['', '   ', 'corta'])('rechaza el detalle "%s" cuando el motivo es OTRO', (detalle) => {
+      expect(() => nueva().cancelar(porPaciente(AHORA.hoy, MotivoCancelacion.OTRO, detalle))).toThrow(/detalle/);
     });
 
-    it('rechaza una justificación de más de 500 caracteres', () => {
-      expect(() => nueva().cancelar(porPaciente(AHORA.hoy, 'a'.repeat(501)))).toThrow(/justificación/);
+    it('rechaza un detalle de más de 500 caracteres', () => {
+      expect(() => nueva().cancelar(porPaciente(AHORA.hoy, MotivoCancelacion.OTRO, 'a'.repeat(501)))).toThrow(/detalle/);
     });
 
-    it('también la exige cuando cancela el personal', () => {
-      expect(() => nueva().cancelar(porPersonal(AHORA.hoy, ''))).toThrow(/justificación/);
+    it('acepta motivos de la lista sin necesidad de detalle', () => {
+      expect(() => nueva().cancelar(porPaciente(AHORA.hoy, MotivoCancelacion.SALUD))).not.toThrow();
     });
   });
 
@@ -91,6 +115,28 @@ describe('Cita (ciclo de vida)', () => {
     expect(() =>
       Cita.agendar({ medicoId: 1, pacienteId: 1, fecha: f('2026-11-04'), hora: h('07:00'), creadoPor: 'x', observacion: 'a'.repeat(501) }),
     ).toThrow(ReglaNegocioError);
+  });
+
+  // CR-03: NO ASISTIO
+  it('se puede marcar como NO_ASISTIO si está agendada y es del día o pasada', () => {
+    const citaDeHoy = Cita.agendar({ medicoId: 1, pacienteId: 10, fecha: f('2026-11-02'), hora: h('07:00'), creadoPor: 'agendador1' });
+    citaDeHoy.marcarNoAsistio(AHORA.hoy);
+    expect(citaDeHoy.estado).toBe(EstadoCita.NO_ASISTIO);
+  });
+
+  it('NO se puede marcar NO_ASISTIO si es una cita futura', () => {
+    const c = nueva(); // 2026-11-04 es futuro respecto a AHORA.hoy (2026-11-02)
+    expect(() => c.marcarNoAsistio(AHORA.hoy)).toThrow(ReglaNegocioError);
+  });
+
+  it('no se puede marcar NO_ASISTIO si ya fue cancelada o atendida', () => {
+    const cancelada = nueva();
+    cancelada.cancelar(porPaciente());
+    expect(() => cancelada.marcarNoAsistio(AHORA.hoy)).toThrow(ReglaNegocioError);
+
+    const atendida = nueva();
+    atendida.atender();
+    expect(() => atendida.marcarNoAsistio(AHORA.hoy)).toThrow(ReglaNegocioError);
   });
 });
 
@@ -133,7 +179,7 @@ describe('Cadena de reglas de agendamiento', () => {
     pacienteId: 10,
     fecha: f('2026-11-04'), // miércoles
     hora: h('07:20'),
-    configuracion: ConfiguracionAgendamiento.crear(2),
+    configuracion: ConfiguracionAgendamiento.crear(2, 48), // AHORA PIDE 2 PARÁMETROS
     ahora: AHORA,
     esAutonomo: true,
     ...cambios,

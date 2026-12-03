@@ -40,6 +40,8 @@ export interface ConteoMensual {
   medicoNombre: string;
   /** 1 = enero … 12 = diciembre */
   mes: number;
+  /** NUEVO: El estado de las citas que se están contando */
+  estado: EstadoCita; 
   cantidad: number;
 }
 

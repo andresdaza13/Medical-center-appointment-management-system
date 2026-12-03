@@ -33,6 +33,7 @@ enum EstadoCita {
   AGENDADA
   ATENDIDA
   CANCELADA
+  NO_ASISTIO // CR-03: Nuevo estado
 }
 
 model Paciente {
@@ -78,9 +79,11 @@ model HorarioAtencion {
 
 model ConfiguracionGlobal {
   // Tabla de una sola fila (id = 1)
-  id             Int      @id @default(1)
-  ventanaSemanas Int      @default(4)
-  updatedAt      DateTime @updatedAt
+  id                           Int      @id @default(1)
+  ventanaSemanas               Int      @default(4)
+  // CR-01: Plazo mínimo de cancelación en horas (por defecto 48)
+  horasAnticipacionCancelacion Int      @default(48) 
+  updatedAt                    DateTime @updatedAt
 }
 
 model Cita {
@@ -95,7 +98,7 @@ model Cita {
   medico      Medico     @relation(fields: [medicoId], references: [id])
   creadoPor   String // username de Keycloak que registró la cita (trazabilidad)
 
-    // RF6: por qué y cuándo se canceló (ambos NULL mientras la cita no se cancele)
+  // RF6: por qué y cuándo se canceló (ambos NULL mientras la cita no se cancele)
   motivoCancelacion String?   @db.VarChar(500)
   canceladaEn       DateTime? @db.Date
 

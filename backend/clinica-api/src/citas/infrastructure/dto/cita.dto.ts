@@ -11,11 +11,13 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateIf, // <-- NUEVO IMPORT
 } from 'class-validator';
 import { Especialidad } from '../../../medicos/domain/medico';
-import { Cita, JUSTIFICACION_MAX, JUSTIFICACION_MIN } from '../../domain/cita';
+import { Cita, JUSTIFICACION_MAX, JUSTIFICACION_MIN, MotivoCancelacion } from '../../domain/cita';
 import { FranjaLibre } from '../../domain/calculadora-disponibilidad';
 import { Sugerencia } from '../../application/disponibilidad.service';
+
 const HORA = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 export class AgendarCitaDto {
@@ -30,7 +32,6 @@ export class AgendarCitaDto {
   @Matches(HORA, { message: 'hora debe tener formato HH:mm' })
   hora!: string;
 
-  /** Solo lo envía el personal; si lo envía un paciente se ignora. */
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -43,7 +44,6 @@ export class AgendarCitaDto {
   observacion?: string;
 }
 
-/** Query de RF1, RF4 y disponibilidad: ?medicoId=1&fecha=2026-11-03 */
 export class MedicoFechaQuery {
   @Type(() => Number)
   @IsInt()
@@ -54,7 +54,6 @@ export class MedicoFechaQuery {
   fecha!: string;
 }
 
-/** HU-10: ?fecha=2026-12-01 */
 export class FechaQuery {
   @IsISO8601({ strict: true })
   fecha!: string;
@@ -106,12 +105,17 @@ export class CitaResponseDto {
   }
 }
 
-/** RF6: cuerpo de PATCH /citas/:id/cancelar */
+/** RF6 + CR-01: cuerpo de PATCH /citas/:id/cancelar */
 export class CancelarCitaDto {
+  @IsEnum(MotivoCancelacion)
+  motivo!: MotivoCancelacion;
+
+  // Solo valida los campos de abajo si el motivo es "OTRO"
+  @ValidateIf((o) => o.motivo === MotivoCancelacion.OTRO)
   @IsString()
   @MinLength(JUSTIFICACION_MIN)
   @MaxLength(JUSTIFICACION_MAX)
-  justificacion!: string;
+  detalle?: string;
 }
 
 export const franjaDto = (f: FranjaLibre) => ({ fecha: f.fecha.toString(), hora: f.hora.toString() });

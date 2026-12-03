@@ -24,7 +24,7 @@ import {
   usuarioMedico,
   usuarioPaciente,
 } from '../../testing/dobles';
-import { EstadoCita } from '../domain/cita';
+import { EstadoCita, MotivoCancelacion } from '../domain/cita';
 import { AgendarCitaService } from './agendar-cita.service';
 import { ConsultarCitasService } from './consultar-citas.service';
 import { DisponibilidadService } from './disponibilidad.service';
@@ -62,7 +62,6 @@ function escenario() {
 describe('AgendarCitaService', () => {
   it('RF2: un paciente agenda su propia cita; el pacienteId sale de su token', async () => {
     const { agendar } = escenario();
-    // Intenta agendar a nombre de otro paciente (11): se ignora.
     const cita = await agendar.agendar(usuarioPaciente(), { medicoId: 1, fecha: '2026-11-04', hora: '07:20', pacienteId: 11 });
     expect(cita.pacienteId).toBe(10);
     expect(cita.creadoPor).toBe('paciente1');
@@ -111,44 +110,87 @@ describe('AgendarCitaService', () => {
     expect(citas.datos.filter((c) => c.hora.toString() === '07:40')).toHaveLength(1);
   });
 
-   describe('cancelar (RF6)', () => {
+  describe('cancelar (RF6 + CR-01)', () => {
     // El reloj fijo marca el lunes 2026-11-02.
-    const motivo = 'Viaje de trabajo imprevisto';
+    const motivo = MotivoCancelacion.VIAJE;
+    const detalle = 'Viaje de trabajo imprevisto';
 
-    it('el paciente cancela su cita con 2 días de anticipación y el turno queda libre', async () => {
+    it('el paciente cancela su cita con 48 horas de anticipación y el turno queda libre', async () => {
       const { agendar, citas } = escenario();
-      const cita = citas.sembrar(1, 10, '2026-11-04', '07:00');
-      await agendar.cancelar(usuarioPaciente(), cita.id!, motivo);
+      const cita = citas.sembrar(1, 10, '2026-11-04', '07:00'); // Miércoles, faltan > 48h desde Lunes 6am
+      await agendar.cancelar(usuarioPaciente(), cita.id!, motivo, detalle);
       expect(cita.estado).toBe(EstadoCita.CANCELADA);
       expect(cita.motivoCancelacion).toBe(motivo);
+      
+      // El turno liberado permite que otro agende
       await expect(
         agendar.agendar(usuarioAgendador(), { medicoId: 1, fecha: '2026-11-04', hora: '07:00', pacienteId: 11 }),
       ).resolves.toBeDefined();
     });
 
-    it('el paciente NO puede cancelar con menos de 2 días', async () => {
+    it('el paciente NO puede cancelar con menos de 48 horas', async () => {
       const { agendar, citas } = escenario();
-      const cita = citas.sembrar(1, 10, '2026-11-03', '07:00');
-      await expect(agendar.cancelar(usuarioPaciente(), cita.id!, motivo)).rejects.toThrow(ReglaNegocioError);
+      // Martes 3 de Nov a las 7:00. Faltan solo 25 horas
+      const cita = citas.sembrar(1, 10, '2026-11-03', '07:00'); 
+      await expect(agendar.cancelar(usuarioPaciente(), cita.id!, motivo, detalle)).rejects.toThrow(ReglaNegocioError);
       expect(cita.estado).toBe(EstadoCita.AGENDADA);
     });
 
     it('el agendador SÍ puede cancelar a última hora', async () => {
       const { agendar, citas } = escenario();
       const cita = citas.sembrar(1, 10, '2026-11-03', '07:00');
-      await agendar.cancelar(usuarioAgendador(), cita.id!, motivo);
+      await agendar.cancelar(usuarioAgendador(), cita.id!, motivo, detalle);
       expect(cita.estado).toBe(EstadoCita.CANCELADA);
     });
 
     it('OWASP A01: un paciente NO puede cancelar la cita de otro', async () => {
       const { agendar, citas } = escenario();
       const ajena = citas.sembrar(1, 11, '2026-11-04', '07:00');
-      await expect(agendar.cancelar(usuarioPaciente(), ajena.id!, motivo)).rejects.toThrow(AccesoDenegadoError);
+      await expect(agendar.cancelar(usuarioPaciente(), ajena.id!, motivo, detalle)).rejects.toThrow(AccesoDenegadoError);
     });
 
     it('falla si la cita no existe', async () => {
       const { agendar } = escenario();
-      await expect(agendar.cancelar(usuarioAgendador(), 12345, motivo)).rejects.toThrow(RecursoNoEncontradoError);
+      await expect(agendar.cancelar(usuarioAgendador(), 12345, motivo, detalle)).rejects.toThrow(RecursoNoEncontradoError);
+    });
+  });
+
+  // CR-03: Marcar como NO_ASISTIO
+  describe('marcarNoAsistio (CR-03)', () => {
+    it('marca una cita del pasado o del día actual como NO_ASISTIO', async () => {
+      const { agendar, citas } = escenario();
+      const citaPasada = citas.sembrar(1, 10, '2026-11-01', '07:00'); // Domingo (pasado)
+      const citaHoy = citas.sembrar(1, 11, '2026-11-02', '08:00'); // Lunes (hoy)
+
+      await agendar.marcarNoAsistio(usuarioAgendador(), citaPasada.id!);
+      expect(citaPasada.estado).toBe(EstadoCita.NO_ASISTIO);
+
+      await agendar.marcarNoAsistio(usuarioMedico(), citaHoy.id!);
+      expect(citaHoy.estado).toBe(EstadoCita.NO_ASISTIO);
+    });
+
+    it('NO permite marcar una cita futura como NO_ASISTIO', async () => {
+      const { agendar, citas } = escenario();
+      const citaFutura = citas.sembrar(1, 10, '2026-11-04', '07:00'); // Miércoles (futuro)
+      
+      await expect(agendar.marcarNoAsistio(usuarioMedico(), citaFutura.id!))
+        .rejects.toThrow(ReglaNegocioError);
+      expect(citaFutura.estado).toBe(EstadoCita.AGENDADA);
+    });
+
+    it('OWASP A01: un paciente NO puede marcar inasistencia', async () => {
+      const { agendar, citas } = escenario();
+      const cita = citas.sembrar(1, 10, '2026-11-01', '07:00');
+      
+      await expect(agendar.marcarNoAsistio(usuarioPaciente(), cita.id!))
+        .rejects.toThrow(AccesoDenegadoError);
+      expect(cita.estado).toBe(EstadoCita.AGENDADA);
+    });
+
+    it('falla si la cita no existe', async () => {
+      const { agendar } = escenario();
+      await expect(agendar.marcarNoAsistio(usuarioAgendador(), 99999))
+        .rejects.toThrow(RecursoNoEncontradoError);
     });
   });
 });

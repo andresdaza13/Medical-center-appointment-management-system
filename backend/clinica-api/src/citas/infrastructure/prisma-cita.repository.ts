@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Cita as CitaRow } from '@prisma/client';
+import { Cita as CitaRow, EstadoCita as PrismaEstadoCita } from '@prisma/client';
 import { ConflictoError } from '../../shared/domain/errors';
 import { FechaCalendario } from '../../shared/domain/fecha-calendario';
 import { HoraDelDia } from '../../shared/domain/hora-del-dia';
@@ -38,12 +38,11 @@ export class PrismaCitaRepository implements CitaRepository {
       pacienteId: cita.pacienteId,
       fecha: cita.fecha.toDateUtc(),
       hora: cita.hora.toString(),
-      estado: cita.estado,
+      estado: cita.estado as PrismaEstadoCita, // <-- FIX: Soluciona error de TypeScript
       observacion: cita.observacion ?? null,
       creadoPor: cita.creadoPor,
       motivoCancelacion: cita.motivoCancelacion ?? null,
       canceladaEn: cita.fechaCancelacion?.toDateUtc() ?? null,
-      // true = ocupa el turno; null = lo libera (ver comentario en schema.prisma)
       activa: cita.estaActiva() ? true : null,
     };
 
@@ -56,8 +55,6 @@ export class PrismaCitaRepository implements CitaRepository {
       }
       return cita;
     } catch (error) {
-      // La restricción UNIQUE ganó la carrera: otra persona tomó el turno
-      // entre la validación y el INSERT.
       if (esViolacionUnica(error)) {
         throw new ConflictoError('Ese turno acaba de ser tomado. Por favor elija otra franja.');
       }
@@ -77,7 +74,7 @@ export class PrismaCitaRepository implements CitaRepository {
         creadoPor: fila.creadoPor,
       },
       fila.estado as EstadoCita,
-            fila.motivoCancelacion && fila.canceladaEn
+      fila.motivoCancelacion && fila.canceladaEn
         ? { motivo: fila.motivoCancelacion, fecha: FechaCalendario.desdeDateUtc(fila.canceladaEn) }
         : undefined,
     );

@@ -1,18 +1,11 @@
 /**
  * PRUEBA DE INTEGRACIÓN (RNF3): el adaptador Prisma contra un PostgreSQL real.
- *
- * Las pruebas unitarias usan repositorios en memoria y por eso NO pueden
- * comprobar lo que garantiza la base de datos: las restricciones UNIQUE, el
- * mapeo de columnas y el manejo de fechas. Estas sí.
- *
- * Requiere la base "piedrazul_test" (ver test/integracion/entorno.js).
- * Ejecutar con:  npm run test:int
  */
 import { ConflictoError } from '../../shared/domain/errors';
 import { FechaCalendario } from '../../shared/domain/fecha-calendario';
 import { HoraDelDia } from '../../shared/domain/hora-del-dia';
 import { PrismaService } from '../../shared/infrastructure/prisma/prisma.service';
-import { Cita, EstadoCita } from '../domain/cita';
+import { Cita, EstadoCita, MotivoCancelacion } from '../domain/cita'; // <-- Agregado MotivoCancelacion
 import { PrismaCitaRepository } from './prisma-cita.repository';
 
 const f = (s: string) => FechaCalendario.desde(s);
@@ -81,12 +74,21 @@ describe('PrismaCitaRepository contra PostgreSQL (integración)', () => {
 
   it('RF6: cancelar guarda la justificación y libera el turno para otro paciente', async () => {
     const cita = await repo.guardar(nuevaCita(pacienteA));
-    cita.cancelar({ hoy: f('2026-12-01'), justificacion: 'Viaje de trabajo imprevisto', esAutonoma: true });
+    
+    // FIX: Actualizado a la nueva firma de SolicitudCancelacion
+    cita.cancelar({ 
+      hoy: f('2026-12-01'),
+      horaActual: h('06:00'),
+      motivo: MotivoCancelacion.VIAJE, 
+      detalle: 'Viaje de trabajo imprevisto', 
+      horasAnticipacionRequeridas: 48,
+      esAutonoma: true 
+    });
     await repo.guardar(cita);
 
     const leida = await repo.buscarPorId(cita.id!);
     expect(leida!.estado).toBe(EstadoCita.CANCELADA);
-    expect(leida!.motivoCancelacion).toBe('Viaje de trabajo imprevisto');
+    expect(leida!.motivoCancelacion).toBe(MotivoCancelacion.VIAJE); // El dominio guarda 'VIAJE'
     expect(leida!.fechaCancelacion?.toString()).toBe('2026-12-01');
 
     // El turno quedó libre: otro paciente puede tomarlo.
@@ -95,7 +97,16 @@ describe('PrismaCitaRepository contra PostgreSQL (integración)', () => {
 
   it('las consultas de disponibilidad ignoran las citas canceladas', async () => {
     const cancelada = await repo.guardar(nuevaCita(pacienteA, '2026-12-07', '07:00'));
-    cancelada.cancelar({ hoy: f('2026-12-01'), justificacion: 'Ya no necesito la cita', esAutonoma: true });
+    
+    // FIX: Actualizado a la nueva firma de SolicitudCancelacion
+    cancelada.cancelar({ 
+      hoy: f('2026-12-01'),
+      horaActual: h('06:00'),
+      motivo: MotivoCancelacion.SALUD, 
+      detalle: 'Ya no necesito la cita', 
+      horasAnticipacionRequeridas: 48,
+      esAutonoma: true 
+    });
     await repo.guardar(cancelada);
     await repo.guardar(nuevaCita(pacienteB, '2026-12-07', '07:20'));
 

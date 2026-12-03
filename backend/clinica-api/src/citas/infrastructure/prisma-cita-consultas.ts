@@ -56,20 +56,21 @@ export class PrismaCitaConsultas implements CitaConsultas {
    *   Prisma), nunca concatenados: eso evita la inyección SQL (OWASP A03).
    * - `::int` porque COUNT devuelve bigint y EXTRACT numeric en PostgreSQL.
    */
-  async conteoPorMesYMedico(anio: number): Promise<ConteoMensual[]> {
+  
+      async conteoPorMesYMedico(anio: number): Promise<ConteoMensual[]> {
     const desde = new Date(Date.UTC(anio, 0, 1));
     const hasta = new Date(Date.UTC(anio + 1, 0, 1));
     return this.prisma.$queryRaw<ConteoMensual[]>`
       SELECT c."medicoId" AS "medicoId",
              m."nombres" AS "medicoNombre",
              EXTRACT(MONTH FROM c."fecha")::int AS "mes",
+             c."estado" AS "estado",
              COUNT(*)::int AS "cantidad"
       FROM "Cita" c
       JOIN "Medico" m ON m."id" = c."medicoId"
       WHERE c."fecha" >= ${desde}
         AND c."fecha" < ${hasta}
-        AND c."estado" <> 'CANCELADA'
-      GROUP BY c."medicoId", m."nombres", EXTRACT(MONTH FROM c."fecha")
+      GROUP BY c."medicoId", m."nombres", EXTRACT(MONTH FROM c."fecha"), c."estado"
       ORDER BY m."nombres", "mes"`;
   }
 

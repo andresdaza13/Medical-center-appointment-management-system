@@ -12,6 +12,12 @@ export class ActualizarConfiguracionDto {
   @Min(1)
   @Max(ConfiguracionAgendamiento.VENTANA_MAXIMA)
   ventanaSemanas!: number;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(ConfiguracionAgendamiento.HORAS_CANCELACION_MAXIMAS)
+  horasAnticipacionCancelacion!: number;
 }
 
 @Controller('configuracion')
@@ -21,13 +27,19 @@ export class ConfiguracionController {
   @Get()
   async obtener() {
     const config = await this.service.obtener();
-    return { ventanaSemanas: config.ventanaSemanas };
+    return { 
+      ventanaSemanas: config.ventanaSemanas,
+      horasAnticipacionCancelacion: config.horasAnticipacionCancelacion
+    };
   }
 
   @Put()
   @Roles(Rol.ADMINISTRADOR)
   async actualizar(@Body() dto: ActualizarConfiguracionDto) {
-    const config = await this.service.actualizarVentana(dto.ventanaSemanas);
-    return { ventanaSemanas: config.ventanaSemanas };
+    const config = await this.service.actualizar(dto.ventanaSemanas, dto.horasAnticipacionCancelacion);
+    return { 
+      ventanaSemanas: config.ventanaSemanas,
+      horasAnticipacionCancelacion: config.horasAnticipacionCancelacion
+    };
   }
 }

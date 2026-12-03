@@ -10,7 +10,9 @@ export class ConfiguracionService {
     return this.repo.obtener();
   }
 
-  actualizarVentana(ventanaSemanas: number): Promise<ConfiguracionAgendamiento> {
-    return this.repo.guardar(ConfiguracionAgendamiento.crear(ventanaSemanas));
+  actualizar(ventanaSemanas: number, horasAnticipacionCancelacion: number): Promise<ConfiguracionAgendamiento> {
+    return this.repo.guardar(
+      ConfiguracionAgendamiento.crear(ventanaSemanas, horasAnticipacionCancelacion)
+    );
   }
 }

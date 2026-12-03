@@ -11,14 +11,23 @@ export class PrismaConfiguracionRepository implements ConfiguracionRepository {
 
   async obtener(): Promise<ConfiguracionAgendamiento> {
     const fila = await this.prisma.configuracionGlobal.findUnique({ where: { id: FILA_UNICA } });
-    return fila ? ConfiguracionAgendamiento.crear(fila.ventanaSemanas) : ConfiguracionAgendamiento.porDefecto();
+    return fila 
+      ? ConfiguracionAgendamiento.crear(fila.ventanaSemanas, fila.horasAnticipacionCancelacion) 
+      : ConfiguracionAgendamiento.porDefecto();
   }
 
   async guardar(config: ConfiguracionAgendamiento): Promise<ConfiguracionAgendamiento> {
     await this.prisma.configuracionGlobal.upsert({
       where: { id: FILA_UNICA },
-      create: { id: FILA_UNICA, ventanaSemanas: config.ventanaSemanas },
-      update: { ventanaSemanas: config.ventanaSemanas },
+      create: { 
+        id: FILA_UNICA, 
+        ventanaSemanas: config.ventanaSemanas,
+        horasAnticipacionCancelacion: config.horasAnticipacionCancelacion
+      },
+      update: { 
+        ventanaSemanas: config.ventanaSemanas,
+        horasAnticipacionCancelacion: config.horasAnticipacionCancelacion
+      },
     });
     return config;
   }

@@ -1,10 +1,11 @@
 import { test, expect } from '@playwright/test';
-
+// La contraseña llega por variable de entorno; nunca se escribe la de la nube en el repositorio.
+const PASSWORD = process.env.E2E_PASSWORD_PACIENTE ?? 'paciente1_admin1';
 test.describe('HU-02: Agendamiento autónomo de citas', () => {
   test('Paciente inicia sesión, agenda en una franja libre y la ve en Mis citas', async ({ page }) => {
     await page.goto('/');
     await page.fill('input[name="username"]', 'paciente1');
-    await page.fill('input[name="password"]', 'Piedrazul2026');
+    await page.fill('input[name="password"]', PASSWORD);
     await page.click('input[type="submit"], button[type="submit"]');
     await page.waitForURL(url => !url.href.includes('keycloak') && !url.href.includes('8080'), { timeout: 15000 });
 
@@ -34,14 +35,11 @@ test.describe('HU-02: Agendamiento autónomo de citas', () => {
     const alertaError = page.locator('.alerta-error');
     const alertaExito = page.getByText('Cita confirmada');
     
-    await Promise.race([
-      alertaExito.waitFor({ state: 'visible', timeout: 5000 }),
-      alertaError.waitFor({ state: 'visible', timeout: 5000 })
-    ]);
+       // Espera la alerta de éxito O la de error (la que aparezca primero), sin promesas colgadas.
+    await expect(alertaExito.or(alertaError)).toBeVisible({ timeout: 10000 });
 
     if (await alertaError.isVisible()) {
-      console.log('🚨 ERROR DEL BACKEND:', await alertaError.textContent());
-      throw new Error('El backend rechazó la cita');
+      throw new Error(`El backend rechazó la cita: ${await alertaError.textContent()}`);
     }
 
     await expect(alertaExito).toBeVisible();

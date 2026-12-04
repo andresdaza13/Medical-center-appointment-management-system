@@ -3,7 +3,9 @@
   "version": "1.0.0",
   "description": "Pruebas de aceptación E2E para Piedrazul",
   "scripts": {
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test": "vitest run",
+     "test:cov": "vitest run --coverage"
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0",

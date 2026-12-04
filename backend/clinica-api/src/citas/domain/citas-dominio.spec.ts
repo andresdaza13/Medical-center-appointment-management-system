@@ -95,6 +95,16 @@ describe('Cita (ciclo de vida)', () => {
     it('el personal sí puede cancelar a última hora', () => {
       expect(() => nueva().cancelar(porPersonal(f('2026-11-04')))).not.toThrow();
     });
+
+        // Valores límite de la regla (agregados tras el error sembrado #1 del informe de pruebas):
+    // la cita es el miércoles 4 a las 07:00.
+    it('valor límite: con EXACTAMENTE 48 h (lunes 07:00) el paciente sí puede cancelar', () => {
+      expect(() => nueva().cancelar({ ...porPaciente(), horaActual: h('07:00') })).not.toThrow();
+    });
+
+    it('valor límite: con 47 h 59 min (lunes 07:01) el paciente NO puede cancelar', () => {
+      expect(() => nueva().cancelar({ ...porPaciente(), horaActual: h('07:01') })).toThrow(/48 horas de anticipación/);
+    });
   });
 
   describe('CR-01: justificación obligatoria solo si es OTRO', () => {
